@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
 
+export * from './logs';
+
 export interface FileRow {
   id: string;
   order: number;
@@ -93,7 +95,7 @@ export interface StoredAppState {
   updatedAt?: number;
 }
 
-export type ActiveTool = 'packer' | 'implementation' | 'youtrack' | 'extra';
+export type ActiveTool = 'packer' | 'implementation' | 'youtrack' | 'logs' | 'extra';
 
 export interface YouTrackIssue {
   id: string; // e.g. "REZ_FIN-8241"
@@ -322,4 +324,9 @@ export interface ToastOptions {
   action?: ToastAction;
   /** Сколько показывать, мс (по умолчанию 3500, с действием — 6000) */
   duration?: number;
+}
+
+export interface YouTrackSettings {
+  youtrackUrl: string;
+  defaultModule: string;
 }

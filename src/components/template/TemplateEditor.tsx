@@ -8,10 +8,31 @@ import {
   Package,
   Check,
   AlertTriangle,
+  History,
+  X,
 } from 'lucide-react';
 import { FileRow, VariableDefinition } from '../../types';
-import { parseLastPackageFileNumberFromGreenData, getActiveTabInfo } from '../../utils/tabUtils';
+import { parseLastPackageFileNumberFromGreenData, getActiveTabInfo, extractCardIdFromUrl } from '../../utils/tabUtils';
 import { Button } from '../ui';
+import { useEscapeKey } from '../../hooks/useEscapeKey';
+
+const RECENT_PACKAGE_URLS_KEY = 'gd_recent_package_urls';
+const MAX_RECENT_URLS = 5;
+
+function loadRecentPackageUrls(): string[] {
+  try {
+    const raw = localStorage.getItem(RECENT_PACKAGE_URLS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        return parsed.filter((u): u is string => typeof u === 'string' && u.trim().length > 0);
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return [];
+}
 
 interface TemplateEditorProps {
   template: string;
@@ -20,6 +41,10 @@ interface TemplateEditorProps {
   variables?: VariableDefinition[];
   firstFile?: FileRow;
   initialPackageUrl?: string;
+  releasePackageUrl?: string;
+  onSetReleasePackageUrl?: (url: string) => void;
+  onReleaseFilesParsed?: (fileNames: string[]) => void;
+  linkedTaskNumber?: string;
   onSetTemplate: (template: string) => void;
   onSetPrimaryTemplate: (template: string) => void;
   onSetStartNumber: (num: number) => void;
@@ -36,6 +61,10 @@ export const TemplateEditor: React.FC<TemplateEditorProps> = ({
   primaryTemplate,
   startNumber,
   initialPackageUrl,
+  releasePackageUrl,
+  onSetReleasePackageUrl,
+  onReleaseFilesParsed,
+  linkedTaskNumber,
   onSetTemplate,
   onSetPrimaryTemplate,
   onSetStartNumber,
@@ -46,27 +75,67 @@ export const TemplateEditor: React.FC<TemplateEditorProps> = ({
   presetsCount,
 }) => {
   const inputRef = useRef<HTMLInputElement>(null);
+  const historyMenuRef = useRef<HTMLDivElement>(null);
   const isPrimary = template === primaryTemplate;
   const [isParsing, setIsParsing] = useState(false);
   const [packageUrl, setPackageUrl] = useState<string>(() => {
-    return initialPackageUrl || localStorage.getItem('gd_last_package_url') || '';
+    return releasePackageUrl || initialPackageUrl || localStorage.getItem('gd_last_package_url') || '';
   });
+  const [recentUrls, setRecentUrls] = useState<string[]>(loadRecentPackageUrls);
+  const [isHistoryOpen, setIsHistoryOpen] = useState(false);
+  const [recentPackageFiles, setRecentPackageFiles] = useState<string[]>([]);
   const [parseFeedback, setParseFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
+  useEscapeKey(isHistoryOpen, () => setIsHistoryOpen(false));
+
   useEffect(() => {
-    if (initialPackageUrl && initialPackageUrl.trim() !== '') {
+    if (!isHistoryOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (historyMenuRef.current && !historyMenuRef.current.contains(e.target as Node)) {
+        setIsHistoryOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [isHistoryOpen]);
+
+  useEffect(() => {
+    if (releasePackageUrl !== undefined) {
+      setPackageUrl(releasePackageUrl);
+    } else if (initialPackageUrl && initialPackageUrl.trim() !== '') {
       setPackageUrl(initialPackageUrl.trim());
     }
-  }, [initialPackageUrl]);
+  }, [releasePackageUrl, initialPackageUrl]);
+
+  const updatePackageUrl = (nextUrl: string) => {
+    setPackageUrl(nextUrl);
+    onSetReleasePackageUrl?.(nextUrl);
+    try {
+      localStorage.setItem('gd_last_package_url', nextUrl);
+    } catch {
+      // ignore
+    }
+  };
+
+  const rememberRecentUrl = (url: string) => {
+    const trimmed = url.trim();
+    if (!trimmed) return;
+    setRecentUrls((prev) => {
+      const next = [trimmed, ...prev.filter((u) => u !== trimmed)].slice(0, MAX_RECENT_URLS);
+      try {
+        localStorage.setItem(RECENT_PACKAGE_URLS_KEY, JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
 
   const handleFetchUrlFromActiveTab = async () => {
     try {
       const tabInfo = await getActiveTabInfo();
       if (tabInfo?.url) {
-        setPackageUrl(tabInfo.url);
-        try {
-          localStorage.setItem('gd_last_package_url', tabInfo.url);
-        } catch {}
+        updatePackageUrl(tabInfo.url);
       }
     } catch (e) {
       console.warn('Failed to fetch active tab URL:', e);
@@ -76,6 +145,7 @@ export const TemplateEditor: React.FC<TemplateEditorProps> = ({
   const handleAutoParseNumber = async () => {
     setIsParsing(true);
     setParseFeedback(null);
+    setRecentPackageFiles([]);
     try {
       const target = packageUrl.trim() || undefined;
       const res = await parseLastPackageFileNumberFromGreenData(target);
@@ -92,7 +162,12 @@ export const TemplateEditor: React.FC<TemplateEditorProps> = ({
           type: 'success',
           text: `Следующий № ${res.lastNumber}${currentInfo}: ${res.lastFileName || ''}`,
         });
+        if (res.allFileNames && res.allFileNames.length > 0) {
+          setRecentPackageFiles(res.allFileNames.slice(-4).reverse());
+          onReleaseFilesParsed?.(res.allFileNames);
+        }
         if (target) {
+          rememberRecentUrl(target);
           try {
             localStorage.setItem('gd_last_package_url', target);
           } catch {}
@@ -111,7 +186,7 @@ export const TemplateEditor: React.FC<TemplateEditorProps> = ({
       });
     } finally {
       setIsParsing(false);
-      setTimeout(() => setParseFeedback(null), 6000);
+      setTimeout(() => setParseFeedback(null), 10000);
     }
   };
 
@@ -189,29 +264,34 @@ export const TemplateEditor: React.FC<TemplateEditorProps> = ({
         </div>
 
         {/* Релизный пакет GreenData → автопарсинг номера */}
-        <div className="flex items-center gap-1.5">
+        <div ref={historyMenuRef} className="relative flex items-center gap-1.5">
           <div className="relative min-w-0 flex-1">
             <Package className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-gd-faint" />
             <input
               type="url"
               value={packageUrl}
-              onChange={(e) => {
-                setPackageUrl(e.target.value);
-                try {
-                  localStorage.setItem('gd_last_package_url', e.target.value);
-                } catch {}
-              }}
+              onChange={(e) => updatePackageUrl(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
                   e.preventDefault();
                   handleAutoParseNumber();
                 }
               }}
-              placeholder="Ссылка на релизный пакет"
+              placeholder={linkedTaskNumber ? `Релизный пакет (${linkedTaskNumber})` : 'Ссылка на релизный пакет'}
               aria-label="Ссылка на релизный пакет GreenData"
               className="gd-field !py-1.5 !pl-8 !text-[12px]"
             />
           </div>
+          {recentUrls.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setIsHistoryOpen((prev) => !prev)}
+              title="Недавние релизные пакеты"
+              className="icon-btn !w-8 !h-8"
+            >
+              <History className="h-3.5 w-3.5" />
+            </button>
+          )}
           <button
             type="button"
             onClick={handleFetchUrlFromActiveTab}
@@ -232,6 +312,37 @@ export const TemplateEditor: React.FC<TemplateEditorProps> = ({
           >
             {isParsing ? '…' : '№'}
           </Button>
+
+          {isHistoryOpen && recentUrls.length > 0 && (
+            <div className="gd-menu absolute left-0 right-0 top-full z-40 mt-1.5 p-1.5 space-y-0.5">
+              <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-gd-faint">
+                Недавние пакеты
+              </div>
+              {recentUrls.map((url) => {
+                const cardId = extractCardIdFromUrl(url);
+                return (
+                  <button
+                    key={url}
+                    type="button"
+                    onClick={() => {
+                      updatePackageUrl(url);
+                      setIsHistoryOpen(false);
+                    }}
+                    className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-left text-[11.5px] transition-colors cursor-pointer ${
+                      url === packageUrl
+                        ? 'bg-gd-accent-light text-accent-800 font-semibold'
+                        : 'text-slate-700 hover:bg-gd-fill'
+                    }`}
+                  >
+                    <span className="font-mono truncate flex-1">
+                      {cardId ? `Карточка #${cardId}` : url}
+                    </span>
+                    <span className="text-[10px] text-gd-faint truncate max-w-[140px]">{url}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         {parseFeedback && (
@@ -246,6 +357,29 @@ export const TemplateEditor: React.FC<TemplateEditorProps> = ({
               <AlertTriangle className="h-3.5 w-3.5 flex-shrink-0" />
             )}
             <span className="min-w-0 flex-1 truncate">{parseFeedback.text}</span>
+          </div>
+        )}
+
+        {recentPackageFiles.length > 0 && (
+          <div className="rounded-xl bg-gd-fill/70 px-2.5 py-2 space-y-1 animate-fade-in">
+            <div className="flex items-center justify-between text-[10.5px] font-semibold text-gd-muted">
+              <span>Последние файлы в пакете ({recentPackageFiles.length})</span>
+              <button
+                type="button"
+                onClick={() => setRecentPackageFiles([])}
+                className="text-gd-faint hover:text-slate-700 cursor-pointer"
+                aria-label="Скрыть список последних файлов"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            </div>
+            <div className="space-y-0.5">
+              {recentPackageFiles.map((name) => (
+                <div key={name} className="font-mono text-[10.5px] text-slate-700 truncate" title={name}>
+                  {name}
+                </div>
+              ))}
+            </div>
           </div>
         )}
       </div>

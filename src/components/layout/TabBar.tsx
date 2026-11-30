@@ -1,5 +1,5 @@
 import React from 'react';
-import { Archive, ListChecks, SquareCheckBig, Zap, type LucideIcon } from 'lucide-react';
+import { Archive, ListChecks, SquareCheckBig, ScrollText, Zap, type LucideIcon } from 'lucide-react';
 import { clsx } from 'clsx';
 import { ActiveTool } from '../../types';
 
@@ -18,25 +18,22 @@ interface TabItem {
 
 const TABS: TabItem[] = [
   { id: 'packer', label: 'Упаковка', title: 'Упаковка файлов .guf (Alt + 1)', Icon: Archive },
-  { id: 'implementation', label: 'Реализация', title: 'Описание реализации задач (Alt + 2)', Icon: ListChecks },
+  { id: 'implementation', label: 'Задачи', title: 'Описание реализации задач (Alt + 2)', Icon: ListChecks },
   { id: 'youtrack', label: 'YouTrack', title: 'Задачи YouTrack · РЭЦ_Fin (Alt + 3)', Icon: SquareCheckBig },
-  { id: 'extra', label: 'Утилиты', title: 'Генератор ID алгоритмов (Alt + 4)', Icon: Zap },
+  { id: 'logs', label: 'Логи', title: 'GD-Trace · анализ логов GreenData (Alt + 4)', Icon: ScrollText },
+  { id: 'extra', label: 'Утилиты', title: 'Генератор ID алгоритмов (Alt + 5)', Icon: Zap },
 ];
 
 /**
- * Плавающий стеклянный док (Aurora Glass): капсула с 4 разделами.
- * Активный раздел — белая «линза» с индиго-иконкой; счётчик файлов — на «Упаковке».
- * Иконка подпрыгивает при нажатии (глобальная анимация иконок).
+ * Верхняя навигация-рейл «Cobalt Workbench» с 2px-индикатором активного раздела.
+ * Освобождает нижнюю часть экрана под рабочую область и списки.
  */
 export const TabBar: React.FC<TabBarProps> = ({ activeTool, fileCount, onSelectTool }) => (
-  <>
-  {/* Мягкое затухание контента под доком */}
-  <div
-    aria-hidden="true"
-    className="pointer-events-none fixed inset-x-0 bottom-0 z-20 h-[150px] bg-gradient-to-t from-[#eef1fa] via-[#eef1fa]/75 to-[#eef1fa]/0"
-  />
-  <nav className="fixed inset-x-3 bottom-3 z-40" aria-label="Разделы">
-    <div className="gd-glass mx-auto flex h-[60px] max-w-xl items-stretch gap-0.5 rounded-[30px] p-[5px]">
+  <nav
+    className="mx-auto w-full max-w-2xl px-4 pb-2"
+    aria-label="Разделы"
+  >
+    <div className="flex items-center border border-gd-border bg-gd-surface rounded-xl px-1.5 shadow-sm">
       {TABS.map(({ id, label, title, Icon }) => {
         const isActive = activeTool === id;
         const badge = id === 'packer' && fileCount > 0 ? fileCount : null;
@@ -47,25 +44,29 @@ export const TabBar: React.FC<TabBarProps> = ({ activeTool, fileCount, onSelectT
             onClick={() => onSelectTool(id)}
             title={title}
             aria-current={isActive ? 'page' : undefined}
-            data-icon-anim="bounce"
             className={clsx(
-              'relative flex flex-1 flex-col items-center justify-center gap-[2px] rounded-[25px] text-[10px] tracking-[-0.01em] cursor-pointer select-none transition-[background-color,box-shadow,color] duration-300',
+              'relative flex flex-1 items-center justify-center gap-1.5 py-2 px-1 text-[11.5px] tracking-[-0.01em] cursor-pointer select-none transition-colors',
               isActive
-                ? 'bg-white/90 text-gd-accent font-semibold shadow-[0_4px_14px_rgba(40,48,110,0.14)]'
-                : 'text-slate-600 font-medium hover:bg-white/40'
+                ? 'text-gd-text font-semibold'
+                : 'text-gd-muted font-medium hover:text-gd-text'
             )}
           >
-            <Icon className="h-5 w-5" strokeWidth={isActive ? 2.2 : 1.9} />
-            <span>{label}</span>
+            <Icon className="h-3.5 w-3.5 flex-shrink-0" strokeWidth={isActive ? 2.2 : 1.9} />
+            <span className="truncate">{label}</span>
             {badge !== null && (
-              <span className="absolute top-1 right-[calc(50%-22px)] min-w-[16px] h-4 px-1 rounded-full bg-gd-accent text-white text-[9.5px] font-semibold leading-4 text-center tabular-nums font-mono animate-pop-in">
+              <span className="min-w-[16px] h-4 px-1 rounded-full bg-gd-accent text-white text-[9.5px] font-semibold leading-4 text-center tabular-nums font-mono">
                 {badge > 99 ? '99+' : badge}
               </span>
+            )}
+            {isActive && (
+              <span
+                aria-hidden="true"
+                className="absolute left-2 right-2 bottom-0 h-[2px] rounded-full bg-gd-accent"
+              />
             )}
           </button>
         );
       })}
     </div>
   </nav>
-  </>
 );

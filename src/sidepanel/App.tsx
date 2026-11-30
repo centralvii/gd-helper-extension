@@ -1,5 +1,5 @@
-import React, { useState, useMemo, useCallback, useRef, useLayoutEffect } from 'react';
-import { UploadCloud, Zap, Bookmark, FileEdit, Hash, Tag, Archive, ListChecks, SquareCheckBig, Plus, FileArchive, Download, AlertTriangle, Package, ListPlus, Trash2, Check, ArrowRight } from 'lucide-react';
+import React, { Suspense, lazy, useState, useMemo, useCallback, useRef, useLayoutEffect, useEffect } from 'react';
+import { UploadCloud, Zap, Bookmark, FileEdit, Hash, Tag, Archive, ListChecks, SquareCheckBig, ScrollText, Plus, FileArchive, Download, AlertTriangle, Package, ListPlus, Trash2, Check, ArrowRight } from 'lucide-react';
 import { useAppState, getFormattedArchiveName } from '../hooks/useAppState';
 import { useGlobalFileDrop } from '../hooks/useGlobalFileDrop';
 import { useAutoCollector } from '../hooks/useAutoCollector';
@@ -13,29 +13,61 @@ import { ToastContext, useToastController } from '../hooks/useToast';
 import { getErrorMessage } from '../utils/errorUtils';
 import { pluralizeRu, FILE_FORMS } from '../utils/pluralize';
 import { Badge } from '../components/ui/Badge';
+import { ErrorBoundary } from '../components/ui/ErrorBoundary';
 import { Footer } from '../components/layout/Footer';
-import { ImplementationTool } from '../components/implementation/ImplementationTool';
-import { YouTrackTool } from '../components/youtrack/YouTrackTool';
-import { ExtraContainer } from '../components/extra/ExtraContainer';
 import { PackageSelector } from '../components/template/PackageSelector';
 import { AutoCollectModeBar } from '../components/template/AutoCollectModeBar';
 import { FileUploader } from '../components/upload/FileUploader';
 import { TemplateEditor } from '../components/template/TemplateEditor';
 import { FileTable } from '../components/table/FileTable';
-import { MassActionsModal } from '../components/template/MassActionsModal';
-import { PresetManagerModal } from '../components/template/PresetManagerModal';
-import { ReadmeEditorModal } from '../components/readme/ReadmeEditorModal';
-import { ValidationPanel } from '../components/validation/ValidationPanel';
-import { FileEditModal } from '../components/table/FileEditModal';
-import { DuplicateAutoCollectModal } from '../components/template/DuplicateAutoCollectModal';
 import { isSameUrl, extractCardIdFromUrl, isGreenDataUpdatePackage } from '../utils/tabUtils';
+import { loadYouTrackCache } from '../utils/youtrackParser';
+import { useTheme } from '../hooks/useTheme';
 import { AutoCollectedMeta } from '../hooks/useAutoCollector';
 import { FileRow, ActiveTool, YouTrackIssue, PaletteCommand, TemplatePreset } from '../types';
+
+const ImplementationTool = lazy(() =>
+    import('../components/implementation/ImplementationTool').then((m) => ({ default: m.ImplementationTool }))
+);
+const YouTrackTool = lazy(() =>
+    import('../components/youtrack/YouTrackTool').then((m) => ({ default: m.YouTrackTool }))
+);
+const LogsTool = lazy(() =>
+    import('../components/logs/LogsTool').then((m) => ({ default: m.LogsTool }))
+);
+const ExtraContainer = lazy(() =>
+    import('../components/extra/ExtraContainer').then((m) => ({ default: m.ExtraContainer }))
+);
+const MassActionsModal = lazy(() =>
+    import('../components/template/MassActionsModal').then((m) => ({ default: m.MassActionsModal }))
+);
+const PresetManagerModal = lazy(() =>
+    import('../components/template/PresetManagerModal').then((m) => ({ default: m.PresetManagerModal }))
+);
+const ReadmeEditorModal = lazy(() =>
+    import('../components/readme/ReadmeEditorModal').then((m) => ({ default: m.ReadmeEditorModal }))
+);
+const ValidationPanel = lazy(() =>
+    import('../components/validation/ValidationPanel').then((m) => ({ default: m.ValidationPanel }))
+);
+const FileEditModal = lazy(() =>
+    import('../components/table/FileEditModal').then((m) => ({ default: m.FileEditModal }))
+);
+const DuplicateAutoCollectModal = lazy(() =>
+    import('../components/template/DuplicateAutoCollectModal').then((m) => ({ default: m.DuplicateAutoCollectModal }))
+);
+
+const TabFallback: React.FC = () => (
+    <div className="gd-group p-6 text-center text-xs text-gd-muted">
+        Загрузка раздела…
+    </div>
+);
 
 const TOOL_TITLES: Record<ActiveTool, string> = {
     packer: 'Упаковка',
     implementation: 'Реализация',
     youtrack: 'YouTrack',
+    logs: 'Логи',
     extra: 'Утилиты',
 };
 
@@ -64,7 +96,9 @@ export const App: React.FC = () => {
         resetTemplate,
         setStartNumber,
         setArchiveName,
+        setReleasePackageUrl,
         setReadmeContent,
+        setVariableValue,
         addVariable,
         removeVariable,
         applyMassVariables,
@@ -88,12 +122,14 @@ export const App: React.FC = () => {
     } = useAppState();
 
     const implTasks = useImplementationTasks();
+    const { mode: themeMode, cycleTheme } = useTheme();
+    const [releasePackageFileNames, setReleasePackageFileNames] = useState<string[]>([]);
 
     // Active Tool state
     const [activeTool, setActiveTool] = useState<ActiveTool>(() => {
         try {
             const saved = localStorage.getItem('gd-helper-active-tool');
-            if (saved === 'packer' || saved === 'implementation' || saved === 'youtrack' || saved === 'extra') {
+            if (saved === 'packer' || saved === 'implementation' || saved === 'youtrack' || saved === 'logs' || saved === 'extra') {
                 return saved;
             }
         } catch {
@@ -101,6 +137,9 @@ export const App: React.FC = () => {
         }
         return 'packer';
     });
+
+    // Посещённые вкладки (лениво монтируются при первом переключении)
+    const [visitedTools, setVisitedTools] = useState<Set<ActiveTool>>(() => new Set([activeTool]));
 
     // Позиция прокрутки каждого раздела: при возврате на вкладку список не «прыгает» наверх
     const scrollByToolRef = useRef<Partial<Record<ActiveTool, number>>>({});
@@ -113,6 +152,12 @@ export const App: React.FC = () => {
         }
         activeToolRef.current = tool;
         setActiveTool(tool);
+        setVisitedTools((prev) => {
+            if (prev.has(tool)) return prev;
+            const next = new Set(prev);
+            next.add(tool);
+            return next;
+        });
         try {
             localStorage.setItem('gd-helper-active-tool', tool);
         } catch {
@@ -160,6 +205,14 @@ export const App: React.FC = () => {
         );
     }, [activePackage, implTasks.tasks]);
 
+    // Автозаполнение {task} из привязанной задачи, если тег ещё пустой
+    useEffect(() => {
+        const taskNum = activePackageTask?.taskNumber?.trim();
+        if (taskNum && !variableValues.task?.trim()) {
+            setVariableValue('task', taskNum);
+        }
+    }, [activePackageTask?.taskNumber, variableValues.task, setVariableValue]);
+
     const linkedTaskPackageUrl = useMemo(() => {
         if (activePackage.releasePackageUrl) return activePackage.releasePackageUrl;
         if (!activePackageTask) return undefined;
@@ -178,12 +231,16 @@ export const App: React.FC = () => {
         }
     }, [activePackageTask, implTasks]);
 
-    // Duplicate auto-collect resolution prompt
-    const [duplicatePrompt, setDuplicatePrompt] = useState<{
+    // Duplicate auto-collect resolution queue
+    const [duplicateQueue, setDuplicateQueue] = useState<Array<{
         file: File;
         meta?: AutoCollectedMeta;
         existingFile: FileRow;
-    } | null>(null);
+    }>>([]);
+    const duplicatePrompt = duplicateQueue[0] ?? null;
+    const shiftDuplicateQueue = useCallback(() => {
+        setDuplicateQueue((prev) => prev.slice(1));
+    }, []);
 
     // Auto Collector for downloaded .guf files
     const {
@@ -203,11 +260,14 @@ export const App: React.FC = () => {
                     (f) => f.sourceUrl && isSameUrl(f.sourceUrl, meta.sourceUrl)
                 );
                 if (existing) {
-                    setDuplicatePrompt({
-                        file,
-                        meta,
-                        existingFile: existing,
-                    });
+                    setDuplicateQueue((prev) => [
+                        ...prev,
+                        {
+                            file,
+                            meta,
+                            existingFile: existing,
+                        },
+                    ]);
                     return;
                 }
             }
@@ -235,7 +295,7 @@ export const App: React.FC = () => {
         if (meta?.sourceUrl) {
             autoMarkTaskItemCollected(meta.sourceUrl);
         }
-        setDuplicatePrompt(null);
+        shiftDuplicateQueue();
     };
 
     const handleAppendDuplicate = () => {
@@ -249,7 +309,7 @@ export const App: React.FC = () => {
         if (meta?.sourceUrl) {
             autoMarkTaskItemCollected(meta.sourceUrl);
         }
-        setDuplicatePrompt(null);
+        shiftDuplicateQueue();
     };
 
     // Modals state
@@ -383,6 +443,8 @@ export const App: React.FC = () => {
                     : 'Задачи реализации';
             case 'youtrack':
                 return 'Мои задачи · РЭЦ_Fin';
+            case 'logs':
+                return 'Анализ логов GreenData';
             case 'extra':
                 return 'Генератор ID алгоритмов';
             default:
@@ -403,7 +465,8 @@ export const App: React.FC = () => {
             { id: 'go-packer', group: 'Перейти', title: 'Упаковка', icon: <Archive />, shortcut: 'Alt 1', run: () => handleSelectTool('packer') },
             { id: 'go-impl', group: 'Перейти', title: 'Реализация', icon: <ListChecks />, shortcut: 'Alt 2', run: () => handleSelectTool('implementation') },
             { id: 'go-yt', group: 'Перейти', title: 'YouTrack', icon: <SquareCheckBig />, shortcut: 'Alt 3', run: () => handleSelectTool('youtrack') },
-            { id: 'go-extra', group: 'Перейти', title: 'Утилиты', subtitle: 'генератор ID алгоритмов', icon: <Zap />, shortcut: 'Alt 4', run: () => handleSelectTool('extra') },
+            { id: 'go-logs', group: 'Перейти', title: 'Логи (GD-Trace)', subtitle: 'анализ логов GreenData', keywords: 'gd-trace ошибки логи', icon: <ScrollText />, shortcut: 'Alt 4', run: () => handleSelectTool('logs') },
+            { id: 'go-extra', group: 'Перейти', title: 'Утилиты', subtitle: 'генератор ID алгоритмов', icon: <Zap />, shortcut: 'Alt 5', run: () => handleSelectTool('extra') },
             { id: 'add-guf', group: 'Действия', title: 'Добавить файлы .guf…', keywords: 'загрузить файл', icon: <Plus />, run: () => paletteGufInputRef.current?.click() },
             { id: 'load-zip', group: 'Действия', title: 'Загрузить ZIP-архив…', keywords: 'импорт архив', icon: <FileArchive />, run: () => paletteZipInputRef.current?.click() },
         ];
@@ -441,8 +504,30 @@ export const App: React.FC = () => {
                 run: () => { selectPackage(pkg.id); handleSelectTool('packer'); },
             });
         });
+        files.slice(0, 40).forEach((f) => {
+            cmds.push({
+                id: `file-${f.id}`,
+                group: 'Файлы',
+                title: f.newName || f.originalName,
+                subtitle: f.cleanName,
+                keywords: f.originalName,
+                icon: <FileEdit />,
+                run: () => { handleSelectTool('packer'); setEditingFile(f); },
+            });
+        });
+        const ytCache = loadYouTrackCache();
+        ytCache?.issues?.slice(0, 25).forEach((yt) => {
+            cmds.push({
+                id: `yt-${yt.id}`,
+                group: 'YouTrack',
+                title: `${yt.id} · ${yt.summary}`,
+                subtitle: yt.state,
+                icon: <SquareCheckBig />,
+                run: () => { handleSelectTool('youtrack'); },
+            });
+        });
         return cmds;
-    }, [files.length, validation, activePackage.name, handleExportZip, createPackage, implTasks, packages, selectPackage, handleSelectTool]);
+    }, [files, validation, activePackage.name, handleExportZip, createPackage, implTasks, packages, selectPackage, handleSelectTool]);
 
     const handleSaveFileEdit = (
         id: string,
@@ -540,12 +625,21 @@ export const App: React.FC = () => {
                 )}
             </div>
 
-            {/* Header */}
-            <Header
-                title={TOOL_TITLES[activeTool]}
-                subtitle={headerSubtitle}
-                onOpenPalette={() => setIsPaletteOpen(true)}
-            />
+            {/* Unified Sticky Header + Top Tab Rail */}
+            <div className="sticky top-0 z-40 bg-gd-bg/95">
+                <Header
+                    title={TOOL_TITLES[activeTool]}
+                    subtitle={headerSubtitle}
+                    themeMode={themeMode}
+                    onCycleTheme={cycleTheme}
+                    onOpenPalette={() => setIsPaletteOpen(true)}
+                />
+                <TabBar
+                    activeTool={activeTool}
+                    fileCount={files.length}
+                    onSelectTool={handleSelectTool}
+                />
+            </div>
 
             {/* Командная палитра и её скрытые поля выбора файлов */}
             <CommandPalette isOpen={isPaletteOpen} onClose={() => setIsPaletteOpen(false)} commands={paletteCommands} />
@@ -580,38 +674,68 @@ export const App: React.FC = () => {
             />
 
             {/* Main Content Area */}
-            <main className="flex-1 px-4 pt-1 space-y-3 pb-6">
+            <main className="mx-auto w-full max-w-2xl flex-1 px-4 pt-3 space-y-3 pb-6">
                 {/* Extra Tools View */}
-                <div className={activeTool === 'extra' ? 'space-y-3 animate-screen-in' : 'hidden'}>
-                    <ExtraContainer />
-                </div>
+                {visitedTools.has('extra') && (
+                    <div className={activeTool === 'extra' ? 'space-y-3 animate-screen-in' : 'hidden'}>
+                        <ErrorBoundary sectionName="Утилиты">
+                            <Suspense fallback={<TabFallback />}>
+                                <ExtraContainer />
+                            </Suspense>
+                        </ErrorBoundary>
+                    </div>
+                )}
 
                 {/* Implementation Tool View */}
-                <div className={activeTool === 'implementation' ? 'space-y-3 animate-screen-in' : 'hidden'}>
-                    <ImplementationTool
-                        packages={packages}
-                        tasksState={implTasks}
-                        onNavigateToPackage={(pkgId: string) => {
-                            if (pkgId) selectPackage(pkgId);
-                            handleSelectTool('packer');
-                        }}
-                        onSetStartNumber={setStartNumber}
-                        onShowToast={showPackageNumberToast}
-                    />
-                </div>
+                {visitedTools.has('implementation') && (
+                    <div className={activeTool === 'implementation' ? 'space-y-3 animate-screen-in' : 'hidden'}>
+                        <ErrorBoundary sectionName="Реализация">
+                            <Suspense fallback={<TabFallback />}>
+                                <ImplementationTool
+                                    packages={packages}
+                                    tasksState={implTasks}
+                                    onNavigateToPackage={(pkgId: string) => {
+                                        if (pkgId) selectPackage(pkgId);
+                                        handleSelectTool('packer');
+                                    }}
+                                    onSetStartNumber={setStartNumber}
+                                    onShowToast={showPackageNumberToast}
+                                />
+                            </Suspense>
+                        </ErrorBoundary>
+                    </div>
+                )}
 
                 {/* YouTrack Tool View */}
-                <div className={activeTool === 'youtrack' ? 'space-y-3 animate-screen-in' : 'hidden'}>
-                    <YouTrackTool
-                        isActive={activeTool === 'youtrack'}
-                        onTransferToImplementation={handleTransferYouTrackToImplementation}
-                    />
-                </div>
+                {visitedTools.has('youtrack') && (
+                    <div className={activeTool === 'youtrack' ? 'space-y-3 animate-screen-in' : 'hidden'}>
+                        <ErrorBoundary sectionName="YouTrack">
+                            <Suspense fallback={<TabFallback />}>
+                                <YouTrackTool
+                                    isActive={activeTool === 'youtrack'}
+                                    onTransferToImplementation={handleTransferYouTrackToImplementation}
+                                />
+                            </Suspense>
+                        </ErrorBoundary>
+                    </div>
+                )}
+
+                {/* Logs (GD-Trace) View */}
+                {visitedTools.has('logs') && (
+                    <div className={activeTool === 'logs' ? 'space-y-3 animate-screen-in' : 'hidden'}>
+                        <ErrorBoundary sectionName="Логи">
+                            <Suspense fallback={<TabFallback />}>
+                                <LogsTool />
+                            </Suspense>
+                        </ErrorBoundary>
+                    </div>
+                )}
 
                 {/* Packer View */}
                 <div className={activeTool === 'packer' ? 'space-y-3 animate-screen-in' : 'hidden'}>
+                    <ErrorBoundary sectionName="Упаковка">
                     {/* Группа настроек пакета: пакет + автосбор */}
-                    <div className="gd-group gd-group--icons !overflow-visible">
+                    <div className="gd-group gd-group--icons">
                     <PackageSelector
                         packages={packages}
                         activePackage={activePackage}
@@ -651,6 +775,10 @@ export const App: React.FC = () => {
                                 variables={variables}
                                 firstFile={files[0]}
                                 initialPackageUrl={linkedTaskPackageUrl}
+                                releasePackageUrl={activePackage.releasePackageUrl}
+                                onSetReleasePackageUrl={setReleasePackageUrl}
+                                onReleaseFilesParsed={setReleasePackageFileNames}
+                                linkedTaskNumber={activePackageTask?.taskNumber}
                                 onSetTemplate={setTemplate}
                                 onSetPrimaryTemplate={setPrimaryTemplate}
                                 onSetStartNumber={setStartNumber}
@@ -691,6 +819,7 @@ export const App: React.FC = () => {
                                 files={files}
                                 validation={validation}
                                 taskItems={activePackageTask?.items}
+                                releasePackageFileNames={releasePackageFileNames}
                                 onReorder={reorderFiles}
                                 onEditFile={(file) => setEditingFile(file)}
                                 onDeleteFile={handleRemoveFile}
@@ -699,6 +828,7 @@ export const App: React.FC = () => {
                             />
                         </>
                     )}
+                    </ErrorBoundary>
                 </div>
             </main>
 
@@ -718,75 +848,94 @@ export const App: React.FC = () => {
                 />
             )}
 
-            {/* Нижний таб-бар */}
-            <TabBar
-                activeTool={activeTool}
-                fileCount={files.length}
-                onSelectTool={handleSelectTool}
-            />
-
             {/* Modals */}
-            <MassActionsModal
-                isOpen={isMassActionsOpen}
-                onClose={() => setIsMassActionsOpen(false)}
-                variables={variables}
-                variableValues={variableValues}
-                template={template}
-                onSetTemplate={setTemplate}
-                linkedTask={
-                    activePackage.taskId
-                        ? implTasks.tasks.find((t) => t.id === activePackage.taskId)
-                        : null
-                }
-                onApplyMassVariables={applyMassVariables}
-                onAddVariable={addVariable}
-                onRemoveVariable={removeVariable}
-            />
+            {isMassActionsOpen && (
+                <Suspense fallback={null}>
+                    <MassActionsModal
+                        isOpen={isMassActionsOpen}
+                        onClose={() => setIsMassActionsOpen(false)}
+                        variables={variables}
+                        variableValues={variableValues}
+                        template={template}
+                        onSetTemplate={setTemplate}
+                        linkedTask={
+                            activePackage.taskId
+                                ? implTasks.tasks.find((t) => t.id === activePackage.taskId)
+                                : null
+                        }
+                        onApplyMassVariables={applyMassVariables}
+                        onAddVariable={addVariable}
+                        onRemoveVariable={removeVariable}
+                    />
+                </Suspense>
+            )}
 
-            <PresetManagerModal
-                isOpen={isPresetsOpen}
-                onClose={() => setIsPresetsOpen(false)}
-                presets={presets}
-                currentTemplate={template}
-                onLoadPreset={loadPreset}
-                onSavePreset={savePreset}
-                onDeletePreset={handleDeletePreset}
-                onSetPresetAsPrimary={setPresetAsPrimary}
-            />
+            {isPresetsOpen && (
+                <Suspense fallback={null}>
+                    <PresetManagerModal
+                        isOpen={isPresetsOpen}
+                        onClose={() => setIsPresetsOpen(false)}
+                        presets={presets}
+                        currentTemplate={template}
+                        onLoadPreset={loadPreset}
+                        onSavePreset={savePreset}
+                        onDeletePreset={handleDeletePreset}
+                        onSetPresetAsPrimary={setPresetAsPrimary}
+                    />
+                </Suspense>
+            )}
 
-            <ReadmeEditorModal
-                isOpen={isReadmeOpen}
-                onClose={() => setIsReadmeOpen(false)}
-                readmeContent={readmeContent}
-                files={files}
-                onSaveReadme={setReadmeContent}
-            />
+            {isReadmeOpen && (
+                <Suspense fallback={null}>
+                    <ReadmeEditorModal
+                        isOpen={isReadmeOpen}
+                        onClose={() => setIsReadmeOpen(false)}
+                        readmeContent={readmeContent}
+                        files={files}
+                        onSaveReadme={setReadmeContent}
+                    />
+                </Suspense>
+            )}
 
-            <ValidationPanel
-                isOpen={isValidationOpen}
-                onClose={() => setIsValidationOpen(false)}
-                validation={validation}
-            />
+            {isValidationOpen && (
+                <Suspense fallback={null}>
+                    <ValidationPanel
+                        isOpen={isValidationOpen}
+                        onClose={() => setIsValidationOpen(false)}
+                        validation={validation}
+                        onSelectFile={(fileId) => {
+                            const target = files.find((f) => f.id === fileId);
+                            if (target) setEditingFile(target);
+                        }}
+                    />
+                </Suspense>
+            )}
 
-            <FileEditModal
-                file={editingFile}
-                variables={variables}
-                isOpen={Boolean(editingFile)}
-                onClose={() => setEditingFile(null)}
-                onSave={handleSaveFileEdit}
-            />
+            {Boolean(editingFile) && (
+                <Suspense fallback={null}>
+                    <FileEditModal
+                        file={editingFile}
+                        variables={variables}
+                        isOpen={Boolean(editingFile)}
+                        onClose={() => setEditingFile(null)}
+                        onSave={handleSaveFileEdit}
+                    />
+                </Suspense>
+            )}
 
             {duplicatePrompt && (
-                <DuplicateAutoCollectModal
-                    isOpen={Boolean(duplicatePrompt)}
-                    onClose={() => setDuplicatePrompt(null)}
-                    existingFile={duplicatePrompt.existingFile}
-                    newFile={duplicatePrompt.file}
-                    newCleanName={duplicatePrompt.meta?.cleanName}
-                    sourceUrl={duplicatePrompt.meta?.sourceUrl || duplicatePrompt.existingFile.sourceUrl || ''}
-                    onReplace={handleReplaceDuplicate}
-                    onAppend={handleAppendDuplicate}
-                />
+                <Suspense fallback={null}>
+                    <DuplicateAutoCollectModal
+                        isOpen={Boolean(duplicatePrompt)}
+                        onClose={shiftDuplicateQueue}
+                        existingFile={duplicatePrompt.existingFile}
+                        newFile={duplicatePrompt.file}
+                        newCleanName={duplicatePrompt.meta?.cleanName}
+                        sourceUrl={duplicatePrompt.meta?.sourceUrl || duplicatePrompt.existingFile.sourceUrl || ''}
+                        onReplace={handleReplaceDuplicate}
+                        onAppend={handleAppendDuplicate}
+                    />
+                </Suspense>
             )}
         </div>
         </ToastContext.Provider>

@@ -9,12 +9,14 @@ interface ValidationPanelProps {
   isOpen: boolean;
   onClose: () => void;
   validation: ValidationSummary;
+  onSelectFile?: (fileId: string) => void;
 }
 
 export const ValidationPanel: React.FC<ValidationPanelProps> = ({
   isOpen,
   onClose,
   validation,
+  onSelectFile,
 }) => {
   const getBadgeForType = (type: string) => {
     switch (type) {
@@ -55,9 +57,19 @@ export const ValidationPanel: React.FC<ValidationPanelProps> = ({
             </p>
             <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
               {validation.errors.map((err, idx) => (
-                <div
+                <button
                   key={`${err.fileId}-${idx}`}
-                  className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 flex items-start gap-2.5"
+                  type="button"
+                  onClick={() => {
+                    if (onSelectFile) {
+                      onClose();
+                      onSelectFile(err.fileId);
+                    }
+                  }}
+                  title={onSelectFile ? 'Нажмите, чтобы отредактировать файл' : undefined}
+                  className={`w-full text-left p-2.5 rounded-xl bg-rose-50 border border-rose-200 flex items-start gap-2.5 transition-colors ${
+                    onSelectFile ? 'hover:bg-rose-100/70 cursor-pointer' : ''
+                  }`}
                 >
                   <AlertCircle className="w-4 h-4 text-rose-500 flex-shrink-0 mt-0.5" />
                   <div className="min-w-0 flex-1 space-y-1">
@@ -69,7 +81,7 @@ export const ValidationPanel: React.FC<ValidationPanelProps> = ({
                     </div>
                     <p className="text-[11px] text-rose-700">{err.message}</p>
                   </div>
-                </div>
+                </button>
               ))}
             </div>
           </>

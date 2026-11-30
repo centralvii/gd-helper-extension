@@ -20,6 +20,7 @@ interface FileRowItemProps {
     hasError: boolean;
     isDuplicate: boolean;
     isMatchedInTask?: boolean;
+    isAlreadyInRelease?: boolean;
     onEdit: (file: FileRow) => void;
     onDelete: (id: string) => void;
     onDownload?: (file: FileRow) => void;
@@ -30,6 +31,7 @@ export const FileRowItem: React.FC<FileRowItemProps> = React.memo(({
     hasError,
     isDuplicate,
     isMatchedInTask,
+    isAlreadyInRelease,
     onEdit,
     onDelete,
     onDownload,
@@ -152,6 +154,14 @@ export const FileRowItem: React.FC<FileRowItemProps> = React.memo(({
                 >
                     <LinkIcon className="h-3.5 w-3.5" />
                 </a>
+            )}
+            {isAlreadyInRelease && (
+                <span
+                    title="Похожий файл уже есть в прикреплённых файлах релизного пакета"
+                    className="px-1.5 py-0.5 rounded bg-gd-accent-light text-accent-700 text-[10px] font-semibold flex-shrink-0"
+                >
+                    В релизе
+                </span>
             )}
             {isMatchedInTask && (
                 <span

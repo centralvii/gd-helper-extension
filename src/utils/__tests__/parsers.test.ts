@@ -1,0 +1,121 @@
+import { describe, it, expect } from 'vitest';
+import {
+  isValidGreenDataCardUrl,
+  extractCardIdFromUrl,
+  trimGreenDataUrl,
+  isSameUrl,
+  formatChangeItemMarkdown,
+  formatTaskToMarkdown,
+  detectFileSection,
+  DEFAULT_IMPLEMENTATION_SECTIONS,
+} from '../tabUtils';
+import { generateAlgorithmId } from '../algorithmIdGenerator';
+import { normalizeIssueState, normalizeYouTrackQuery } from '../youtrackParser';
+import { extractTfsNumberFromSummary } from '../greenDataTaskFormInjector';
+
+describe('tabUtils URL helpers', () => {
+  it('validates and extracts card IDs from GreenData URLs', () => {
+    const url = 'https://expo.greendatasoft.ru/#/card/9555317?_k=abc123';
+    expect(isValidGreenDataCardUrl(url)).toBe(true);
+    expect(extractCardIdFromUrl(url)).toBe('9555317');
+    expect(trimGreenDataUrl(url)).toBe('https://expo.greendatasoft.ru/#/card/9555317');
+  });
+
+  it('rejects non-card GreenData URLs', () => {
+    const url = 'https://expo.greendatasoft.ru/#/CreateUpdate?_k=1';
+    expect(isValidGreenDataCardUrl(url)).toBe(false);
+    expect(extractCardIdFromUrl(url)).toBeNull();
+    expect(trimGreenDataUrl(url)).toBe('');
+  });
+
+  it('compares same GreenData card URLs regardless of query or trailing slash', () => {
+    expect(
+      isSameUrl(
+        'https://expo.greendatasoft.ru/#/card/660409?_k=111',
+        'https://expo.greendatasoft.ru/#/card/660409'
+      )
+    ).toBe(true);
+  });
+});
+
+describe('algorithmIdGenerator', () => {
+  it('returns warning on empty input', () => {
+    const res = generateAlgorithmId('   ');
+    expect(res.generatedId).toBe('');
+    expect(res.warnings.length).toBeGreaterThan(0);
+  });
+
+  it('translates lifecycle phrases and abbreviations into uppercase code ID', () => {
+    const res = generateAlgorithmId('ЖЦ до сохранения НПП (юл)');
+    expect(res.generatedId).toContain('LC');
+    expect(res.generatedId).toContain('SAVE');
+    expect(res.generatedId).toContain('NPP');
+    expect(res.generatedId).toContain('LE');
+  });
+});
+
+describe('youtrackParser helpers', () => {
+  it('normalizes YouTrack issue states', () => {
+    expect(normalizeIssueState('Open')).toBe('Открыта');
+    expect(normalizeIssueState('Resolved')).toBe('Решена');
+    expect(normalizeIssueState('In Progress')).toBe('В работе');
+    expect(normalizeIssueState(undefined)).toBe('Открыта');
+  });
+
+  it('normalizes YouTrack search queries', () => {
+    expect(normalizeYouTrackQuery('проект: РЭЦ_Fin state: open')).toBe('проект: РЭЦ_Fin Состояние: Открыта');
+    expect(normalizeYouTrackQuery('#Open')).toBe('#Открыта');
+    expect(normalizeYouTrackQuery('')).toBe('');
+  });
+});
+
+describe('greenDataTaskFormInjector helpers', () => {
+  it('extracts TFS number from YouTrack summary', () => {
+    expect(extractTfsNumberFromSummary('FINAPP-8269 - Доработка формы')).toBe('FINAPP-8269');
+    expect(extractTfsNumberFromSummary('[US-1234] Проверка')).toBe('US-1234');
+    expect(extractTfsNumberFromSummary('Обычная задача без номера')).toBe('');
+  });
+});
+
+describe('markdownFormatter & section detection', () => {
+  it('formats change items and full tasks to Markdown with checkboxes', () => {
+    expect(
+      formatChangeItemMarkdown('Обновлён алгоритм', 'ЖЦ', 'https://example.com/1', true)
+    ).toBe('Обновлён алгоритм [ЖЦ](https://example.com/1) — *(Собран)*');
+
+    const md = formatTaskToMarkdown({
+      taskNumber: 'FINAPP-100',
+      title: 'Тестовая задача',
+      summary: 'Краткое описание',
+      sections: DEFAULT_IMPLEMENTATION_SECTIONS,
+      items: [
+        {
+          id: 'i1',
+          sectionId: 'sec-algorithms',
+          description: 'Пункт 1',
+          linkTitle: 'АЛГ',
+          linkUrl: 'https://example.com/a',
+          isCollected: true,
+        },
+        {
+          id: 'i2',
+          description: 'Без раздела',
+          linkUrl: '',
+          isCollected: false,
+        },
+      ],
+    });
+    expect(md).toContain('## FINAPP-100: Тестовая задача');
+    expect(md).toContain('#### Алгоритмы');
+    expect(md).toContain('- [x] Пункт 1 [АЛГ](https://example.com/a) — *(Собран)*');
+    expect(md).toContain('- [ ] Без раздела');
+  });
+
+  it('detects section by file name', () => {
+    const algSec = detectFileSection(
+      { originalName: 'Алгоритм_проверки.guf' },
+      DEFAULT_IMPLEMENTATION_SECTIONS
+    );
+    expect(algSec?.id).toBe('sec-algorithms');
+  });
+});

@@ -35,6 +35,7 @@ export const ImplementationTool: React.FC<ImplementationToolProps> = ({
     addChangeItem,
     updateChangeItem,
     deleteChangeItem,
+    restoreChangeItem,
     toggleChangeItemCollected,
     setAllChangeItemsCollected,
     reorderChangeItems,
@@ -89,6 +90,7 @@ export const ImplementationTool: React.FC<ImplementationToolProps> = ({
           onAddChangeItem={addChangeItem}
           onUpdateChangeItem={updateChangeItem}
           onDeleteChangeItem={deleteChangeItem}
+          onRestoreChangeItem={restoreChangeItem}
           onToggleChangeItemCollected={toggleChangeItemCollected}
           onSetAllChangeItemsCollected={setAllChangeItemsCollected}
           onReorderChangeItems={reorderChangeItems}

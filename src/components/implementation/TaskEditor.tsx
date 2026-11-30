@@ -60,6 +60,7 @@ import {
   isGreenDataUpdatePackage,
 } from '../../utils/tabUtils';
 import { getErrorMessage } from '../../utils/errorUtils';
+import { useToast } from '../../hooks/useToast';
 
 interface TaskEditorProps {
   task: ImplementationTask;
@@ -73,6 +74,7 @@ interface TaskEditorProps {
   onAddChangeItem: (taskId: string, item: Omit<ImplementationChangeItem, 'id'>) => void;
   onUpdateChangeItem: (taskId: string, itemId: string, updates: Partial<ImplementationChangeItem>) => void;
   onDeleteChangeItem: (taskId: string, itemId: string) => void;
+  onRestoreChangeItem?: (taskId: string, item: ImplementationChangeItem, index: number) => void;
   onToggleChangeItemCollected?: (taskId: string, itemId: string) => void;
   onSetAllChangeItemsCollected?: (taskId: string, isCollected: boolean) => void;
   onReorderChangeItems: (taskId: string, fromIndex: number, toIndex: number) => void;
@@ -94,6 +96,7 @@ export const TaskEditor: React.FC<TaskEditorProps> = ({
   onAddChangeItem,
   onUpdateChangeItem,
   onDeleteChangeItem,
+  onRestoreChangeItem,
   onToggleChangeItemCollected,
   onSetAllChangeItemsCollected,
   onReorderChangeItems,
@@ -101,6 +104,7 @@ export const TaskEditor: React.FC<TaskEditorProps> = ({
   onSetStartNumber,
   onShowToast,
 }) => {
+  const toast = useToast();
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<ImplementationChangeItem | null>(null);
   const [targetSectionId, setTargetSectionId] = useState<string | undefined>(undefined);
@@ -479,8 +483,21 @@ export const TaskEditor: React.FC<TaskEditorProps> = ({
   }, []);
 
   const handleDeleteItem = useCallback((itemId: string) => {
+    const idx = task.items.findIndex((i) => i.id === itemId);
+    const removedItem = idx !== -1 ? task.items[idx] : undefined;
     onDeleteChangeItem(task.id, itemId);
-  }, [task.id, onDeleteChangeItem]);
+    if (removedItem && onRestoreChangeItem) {
+      toast.show({
+        icon: <Trash2 />,
+        title: 'Пункт удалён',
+        detail: removedItem.description || removedItem.linkTitle || undefined,
+        action: {
+          label: 'Отменить',
+          onClick: () => onRestoreChangeItem(task.id, removedItem, idx),
+        },
+      });
+    }
+  }, [task.id, task.items, onDeleteChangeItem, onRestoreChangeItem, toast]);
 
   const handleMoveUpItem = useCallback((itemId: string) => {
     const idx = task.items.findIndex((i) => i.id === itemId);

@@ -61,8 +61,8 @@ export const Footer: React.FC<FooterProps> = ({
     if (fileCount === 0) return null;
 
     return (
-        <footer className="sticky z-30 mt-2 px-3 pb-2" style={{ bottom: 'var(--tabbar-h)' }}>
-            <div className="gd-glass flex items-center gap-2 rounded-[24px] py-1.5 pl-3.5 pr-1.5">
+        <footer className="sticky bottom-2 z-30 mx-auto mt-2 w-full max-w-2xl px-4 pb-1">
+            <div className="gd-glass flex items-center gap-2 rounded-2xl py-1.5 pl-3.5 pr-1.5">
                 {/* Имя архива (тап — переименовать) */}
                 {isEditingName ? (
                     <input

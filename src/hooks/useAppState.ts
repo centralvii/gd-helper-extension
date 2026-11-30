@@ -471,6 +471,13 @@ export function useAppState() {
     [updateActivePackage]
   );
 
+  const setReleasePackageUrl = useCallback(
+    (url: string) => {
+      updateActivePackage((pkg) => ({ ...pkg, releasePackageUrl: url || undefined }));
+    },
+    [updateActivePackage]
+  );
+
   const setReadmeContent = useCallback(
     (content: string) => {
       updateActivePackage((pkg) => ({ ...pkg, readmeContent: content }));
@@ -964,6 +971,7 @@ export function useAppState() {
     resetTemplate,
     setStartNumber,
     setArchiveName,
+    setReleasePackageUrl,
     setReadmeContent,
     setVariableValue,
     addVariable,

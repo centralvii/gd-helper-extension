@@ -6,7 +6,8 @@ const TOOL_BY_DIGIT: Record<string, ActiveTool> = {
   '1': 'packer',
   '2': 'implementation',
   '3': 'youtrack',
-  '4': 'extra',
+  '4': 'logs',
+  '5': 'extra',
 };
 
 /**

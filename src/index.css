@@ -12,43 +12,39 @@
 
 @layer base {
     :root {
-        /* Фоны и стекло */
-        --gd-bg:            #eef1fa;
+        /* Cobalt Workbench — Светлая тема */
+        --gd-bg:            #eef1f6;
         --gd-surface:       #ffffff;
         --gd-card:          #ffffff;
-        --gd-glass:         rgba(255, 255, 255, 0.56);
-        --gd-glass-strong:  rgba(255, 255, 255, 0.82);
-        --gd-glass-border:  rgba(255, 255, 255, 0.75);
-        --gd-glass-blur:    blur(26px) saturate(180%);
-        --gd-fill:          rgba(27, 31, 59, 0.06);
-        --gd-fill-2:        rgba(27, 31, 59, 0.035);
+        --gd-recessed:      #f5f7fb;
+        --gd-glass:         rgba(255, 255, 255, 0.92);
+        --gd-glass-strong:  rgba(255, 255, 255, 0.98);
+        --gd-glass-border:  #dde2ec;
+        --gd-glass-blur:    blur(16px);
+        --gd-fill:          #f0f3f8;
+        --gd-fill-2:        #f6f8fc;
 
-        /* Аврора (размытые пятна фона) */
-        --gd-aurora-1:      #c7cdfe;   /* лаванда */
-        --gd-aurora-2:      #b7f0de;   /* мята */
-        --gd-aurora-3:      #fbd3e6;   /* персик */
-
-        /* Акцент — индиго */
-        --gd-accent:        #4f5bd5;
-        --gd-accent-dark:   #3f4bc4;
-        --gd-accent-light:  rgba(91, 103, 241, 0.14);
-        --gd-border-accent: rgba(79, 91, 213, 0.32);
+        /* Акцент — Cobalt */
+        --gd-accent:        #2b59ff;
+        --gd-accent-dark:   #1e46db;
+        --gd-accent-light:  rgba(43, 89, 255, 0.09);
+        --gd-border-accent: rgba(43, 89, 255, 0.3);
 
         /* Текст */
-        --gd-text:          #1b1f3b;
-        --gd-muted:         #5e6582;
-        --gd-faint:         #8a90aa;
+        --gd-text:          #0f172a;
+        --gd-muted:         #5a6478;
+        --gd-faint:         #8b95a8;
 
         /* Линии */
-        --gd-border:        rgba(27, 31, 59, 0.08);
-        --gd-border-subtle: rgba(27, 31, 59, 0.05);
+        --gd-border:        #dde2ec;
+        --gd-border-subtle: #e7ebf3;
 
         /* Статусы */
-        --gd-success:       #22b58a;
-        --gd-success-ink:   #0f7a5c;
-        --gd-red:           #e5484d;
-        --gd-orange:        #f59e3b;
-        --gd-orange-ink:    #a4500f;
+        --gd-success:       #0d8a5e;
+        --gd-success-ink:   #0a6c49;
+        --gd-red:           #c92a2a;
+        --gd-orange:        #d97706;
+        --gd-orange-ink:    #92400e;
         --gd-switch:        var(--gd-accent);
 
         /* Движение */
@@ -56,8 +52,38 @@
         --ease-out:         cubic-bezier(0.16, 1, 0.3, 1);
         --ease-in:          cubic-bezier(0.32, 0, 0.67, 0);
 
-        /* Место под плавающий док снизу (таб-бар + отступ) */
-        --tabbar-h:         82px;
+        /* Компактная нижняя панель экспорта */
+        --tabbar-h:         64px;
+    }
+
+    html[data-theme="dark"] {
+        --gd-bg:            #0b0e14;
+        --gd-surface:       #121722;
+        --gd-card:          #121722;
+        --gd-recessed:      #181f2d;
+        --gd-glass:         rgba(18, 23, 34, 0.94);
+        --gd-glass-strong:  rgba(18, 23, 34, 0.98);
+        --gd-glass-border:  #232c3d;
+        --gd-fill:          #181f2d;
+        --gd-fill-2:        #151b28;
+
+        --gd-accent:        #4c74ff;
+        --gd-accent-dark:   #6487ff;
+        --gd-accent-light:  rgba(76, 116, 255, 0.16);
+        --gd-border-accent: rgba(76, 116, 255, 0.38);
+
+        --gd-text:          #eef2f8;
+        --gd-muted:         #93a0b8;
+        --gd-faint:         #616e85;
+
+        --gd-border:        #232c3d;
+        --gd-border-subtle: #1c2434;
+
+        --gd-success:       #34d399;
+        --gd-success-ink:   #6ee7b7;
+        --gd-red:           #f87171;
+        --gd-orange:        #fbbf24;
+        --gd-orange-ink:    #fcd34d;
     }
 
     /* Прокручивается #root, а не окно: так шторка может «утопить» страницу
@@ -89,13 +115,7 @@
         height: 100%;
         overflow-y: auto;
         overscroll-behavior: contain;
-        /* Аврора: фон закреплён за контейнером и не уезжает при прокрутке —
-           контент скользит под стеклом над неподвижными пятнами */
-        background:
-            radial-gradient(260px 260px at 8% 4%, var(--gd-aurora-1) 0%, rgba(199, 205, 254, 0) 70%),
-            radial-gradient(280px 280px at 100% 38%, var(--gd-aurora-2) 0%, rgba(183, 240, 222, 0) 70%),
-            radial-gradient(260px 260px at 4% 92%, var(--gd-aurora-3) 0%, rgba(251, 211, 230, 0) 70%),
-            var(--gd-bg);
+        background: var(--gd-bg);
         transform-origin: 50% 0;
         transition: transform 0.42s var(--ease-out), border-radius 0.42s var(--ease-out), filter 0.42s var(--ease-out);
     }
@@ -219,14 +239,18 @@
     }
 
     /* ────────────────────────────────────────
-       КАРТОЧКИ И СПИСКИ — стеклянные группы
+       КАРТОЧКИ И СПИСКИ — Cobalt Workbench
     ──────────────────────────────────────── */
     .gd-card,
     .gd-group {
-        background: rgba(255, 255, 255, 0.74);
-        border: 1px solid var(--gd-glass-border);
-        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 10px 30px rgba(40, 48, 110, 0.08);
-        border-radius: 20px;
+        background: var(--gd-surface);
+        border: 1px solid var(--gd-border);
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+        border-radius: 14px;
+    }
+    html[data-theme="dark"] .gd-card,
+    html[data-theme="dark"] .gd-group {
+        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.28);
     }
     .gd-group {
         overflow: hidden;
@@ -234,13 +258,13 @@
     /* Концентрические внутренние углы для первой/последней строки внутри .gd-group */
     .gd-group > .gd-row:first-child:not([data-dragging="true"]),
     .gd-group > :first-child > .gd-row:first-child:not([data-dragging="true"]) {
-        border-top-left-radius: 19px;
-        border-top-right-radius: 19px;
+        border-top-left-radius: 13px;
+        border-top-right-radius: 13px;
     }
     .gd-group > .gd-row:last-child:not([data-dragging="true"]),
     .gd-group > :last-child > .gd-row:last-child:not([data-dragging="true"]) {
-        border-bottom-left-radius: 19px;
-        border-bottom-right-radius: 19px;
+        border-bottom-left-radius: 13px;
+        border-bottom-right-radius: 13px;
     }
     /* Группа с открытым меню или перетаскиваемым элементом поднимается над соседними */
     :is(.gd-group, .gd-card, .gd-row):has(.gd-menu),
@@ -553,14 +577,57 @@
     .modal-sheet-in     { animation: sheetIn 0.48s cubic-bezier(0.2, 0.9, 0.25, 1.04) backwards; }
     .modal-sheet-out    { animation: sheetOut 0.26s var(--ease-in) both; }
 
-    /* Стекло (navigation bar / tab bar) */
-    /* Плотное стекло для плавающих панелей (док, шапка при прокрутке, тосты) */
+    /* Стекло (navigation bar / toast / modal sheet) */
     .gd-glass {
-        background: rgba(255, 255, 255, 0.62);
-        -webkit-backdrop-filter: blur(28px) saturate(180%);
-        backdrop-filter: blur(28px) saturate(180%);
-        border: 1px solid rgba(255, 255, 255, 0.8);
-        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 12px 34px rgba(30, 36, 90, 0.14);
+        background: var(--gd-glass-strong);
+        border: 1px solid var(--gd-border);
+        box-shadow: 0 12px 34px rgba(15, 23, 42, 0.14);
+    }
+
+    html[data-theme="dark"] .gd-glass {
+        box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+    }
+
+    html[data-theme="dark"] .gd-menu {
+        background: #151b26;
+        border-color: var(--gd-border);
+        box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55);
+    }
+
+    html[data-theme="dark"] .gd-field,
+    html[data-theme="dark"] .gd-chip,
+    html[data-theme="dark"] .icon-btn {
+        background: var(--gd-recessed);
+        border-color: var(--gd-border);
+        color: var(--gd-text);
+    }
+
+    html[data-theme="dark"] .text-slate-900,
+    html[data-theme="dark"] .text-slate-800 {
+        color: var(--gd-text);
+    }
+
+    html[data-theme="dark"] .text-slate-700,
+    html[data-theme="dark"] .text-slate-600 {
+        color: var(--gd-muted);
+    }
+
+    html[data-theme="dark"] .bg-white,
+    html[data-theme="dark"] .bg-white\/95,
+    html[data-theme="dark"] .bg-white\/90,
+    html[data-theme="dark"] .bg-white\/85,
+    html[data-theme="dark"] .bg-white\/80,
+    html[data-theme="dark"] .bg-white\/75,
+    html[data-theme="dark"] .bg-white\/70,
+    html[data-theme="dark"] .bg-white\/65,
+    html[data-theme="dark"] .bg-white\/60 {
+        background-color: var(--gd-surface);
+    }
+
+    html[data-theme="dark"] .hover\:bg-white\/60:hover,
+    html[data-theme="dark"] .hover\:bg-white\/55:hover,
+    html[data-theme="dark"] .hover\:bg-white\/50:hover {
+        background-color: var(--gd-recessed);
     }
 
     .zap-pulse {

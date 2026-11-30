@@ -1,13 +1,17 @@
 import React, { useEffect, useState } from 'react';
-import { Maximize2, Search } from 'lucide-react';
+import { Maximize2, Monitor, Moon, Search, Sun } from 'lucide-react';
 import { clsx } from 'clsx';
 import { MOD_KEY_LABEL } from '../../utils/shortcuts';
+import { ThemeMode } from '../../hooks/useTheme';
 
 interface HeaderProps {
   title: string;
   subtitle?: React.ReactNode;
   /** Открыть командную палитру (⌘K) */
   onOpenPalette?: () => void;
+  /** Переключение темы оформления */
+  themeMode?: ThemeMode;
+  onCycleTheme?: () => void;
   /** Дополнительные круглые кнопки справа */
   actions?: React.ReactNode;
 }
@@ -19,8 +23,23 @@ const COLLAPSE_AT_PX = 24;
  * (⌘K, «Во весь экран»). При прокрутке сжимается в плавающую стеклянную капсулу.
  * Прокручивается #root (см. src/index.css), поэтому слушаем его.
  */
-export const Header: React.FC<HeaderProps> = ({ title, subtitle, onOpenPalette, actions }) => {
+export const Header: React.FC<HeaderProps> = ({
+  title,
+  subtitle,
+  onOpenPalette,
+  themeMode = 'light',
+  onCycleTheme,
+  actions,
+}) => {
   const [isCollapsed, setIsCollapsed] = useState(false);
+
+  const ThemeIcon = themeMode === 'dark' ? Moon : themeMode === 'system' ? Monitor : Sun;
+  const themeLabel =
+    themeMode === 'dark'
+      ? 'Тема: тёмная (нажмите для смены)'
+      : themeMode === 'system'
+      ? 'Тема: как в системе (нажмите для смены)'
+      : 'Тема: светлая (нажмите для смены)';
 
   useEffect(() => {
     const scroller = document.getElementById('root');
@@ -40,21 +59,13 @@ export const Header: React.FC<HeaderProps> = ({ title, subtitle, onOpenPalette, 
   };
 
   return (
-    <header className="sticky top-0 z-30 px-2 pt-2">
-      <div
-        className={clsx(
-          'flex items-center gap-2 transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]',
-          isCollapsed
-            ? 'gd-glass rounded-[22px] py-1.5 pl-4 pr-1.5'
-            : 'rounded-[22px] border border-transparent px-2 pt-2 pb-2.5'
-        )}
-      >
+    <header className="mx-auto w-full max-w-2xl px-4 pt-2.5 pb-1">
+      <div className="flex items-center gap-2">
         <div className="flex min-w-0 flex-1 flex-col">
           <h1
-            key={title}
             className={clsx(
-              'truncate font-bold tracking-[-0.03em] text-slate-900 transition-[font-size] duration-300 animate-fade-in',
-              isCollapsed ? 'text-[16px]' : 'text-[24px] leading-[1.15]'
+              'truncate font-bold tracking-[-0.03em] text-slate-900 transition-[font-size] duration-200',
+              isCollapsed ? 'text-[17px] leading-[1.2]' : 'text-[22px] leading-[1.15]'
             )}
           >
             {title}
@@ -62,7 +73,7 @@ export const Header: React.FC<HeaderProps> = ({ title, subtitle, onOpenPalette, 
           {subtitle && (
             <div
               className={clsx(
-                'truncate text-[12px] text-gd-muted transition-all duration-200',
+                'overflow-hidden truncate text-[12px] text-gd-muted transition-[height,opacity] duration-200',
                 isCollapsed ? 'h-0 opacity-0' : 'h-4 opacity-100'
               )}
             >
@@ -71,6 +82,17 @@ export const Header: React.FC<HeaderProps> = ({ title, subtitle, onOpenPalette, 
           )}
         </div>
         {actions}
+        {onCycleTheme && (
+          <button
+            type="button"
+            onClick={onCycleTheme}
+            title={themeLabel}
+            aria-label={themeLabel}
+            className="icon-btn"
+          >
+            <ThemeIcon className="h-[15px] w-[15px]" />
+          </button>
+        )}
         {onOpenPalette && (
           <button
             type="button"

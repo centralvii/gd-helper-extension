@@ -10,10 +10,10 @@ import {
   AlertTriangle,
   LogIn,
   Check,
+  Settings,
 } from 'lucide-react';
 import { YouTrackIssue, YouTrackParsedResult } from '../../types';
 import {
-  DEFAULT_YOUTRACK_URL,
   loadYouTrackCache,
   parseYouTrackIssues,
 } from '../../utils/youtrackParser';
@@ -23,9 +23,11 @@ import {
 } from '../../utils/greenDataTaskFormInjector';
 import { YouTrackIssueTile } from './YouTrackIssueTile';
 import { YouTrackIssueDetail } from './YouTrackIssueDetail';
+import { YouTrackSettingsModal } from './YouTrackSettingsModal';
 import { Button } from '../ui/Button';
 import { getErrorMessage } from '../../utils/errorUtils';
 import { useToast } from '../../hooks/useToast';
+import { useYouTrackSettings } from '../../hooks/useYouTrackSettings';
 
 interface YouTrackToolProps {
   onTransferToImplementation?: (issue: YouTrackIssue) => void;
@@ -38,6 +40,8 @@ export const YouTrackTool: React.FC<YouTrackToolProps> = ({
   isActive = true,
 }) => {
   const toast = useToast();
+  const { settings, saveSettings, resetSettings } = useYouTrackSettings();
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const onShowToast = useCallback(
     (message: string, isError = false) =>
       toast.show({
@@ -117,7 +121,7 @@ export const YouTrackTool: React.FC<YouTrackToolProps> = ({
   const handleTransferToGreenData = useCallback(
     async (issue: YouTrackIssue): Promise<boolean> => {
       try {
-        const result = await injectYouTrackIntoGreenDataTask(issue);
+        const result = await injectYouTrackIntoGreenDataTask(issue, settings.defaultModule);
         if (result.success) {
           setSyncNotice(result.message);
           setHasSyncError(false);
@@ -136,7 +140,7 @@ export const YouTrackTool: React.FC<YouTrackToolProps> = ({
         return false;
       }
     },
-    [onShowToast]
+    [onShowToast, settings.defaultModule]
   );
 
   // Handler for parsing YouTrack link
@@ -146,7 +150,7 @@ export const YouTrackTool: React.FC<YouTrackToolProps> = ({
     setSyncNotice(null);
     setHasSyncError(false);
     try {
-      const result: YouTrackParsedResult = await parseYouTrackIssues(DEFAULT_YOUTRACK_URL);
+      const result: YouTrackParsedResult = await parseYouTrackIssues(settings.youtrackUrl);
       if (result.success && result.issues.length > 0) {
         setIssues(result.issues);
         setLastSyncedAt(result.syncedAt);
@@ -176,7 +180,7 @@ export const YouTrackTool: React.FC<YouTrackToolProps> = ({
     } finally {
       setIsLoading(false);
     }
-  }, [onShowToast]);
+  }, [onShowToast, settings.youtrackUrl]);
 
   // Automatically fetch real issues on mount
   useEffect(() => {
@@ -192,9 +196,9 @@ export const YouTrackTool: React.FC<YouTrackToolProps> = ({
 
   const handleOpenSearchUrl = () => {
     if (typeof chrome !== 'undefined' && chrome.tabs?.create) {
-      chrome.tabs.create({ url: DEFAULT_YOUTRACK_URL });
+      chrome.tabs.create({ url: settings.youtrackUrl });
     } else {
-      window.open(DEFAULT_YOUTRACK_URL, '_blank');
+      window.open(settings.youtrackUrl, '_blank');
     }
   };
 
@@ -296,6 +300,14 @@ export const YouTrackTool: React.FC<YouTrackToolProps> = ({
               {lastSyncedAt ? ` · ${sourceLabel}` : ''}
             </span>
           </span>
+          <button
+            type="button"
+            onClick={() => setIsSettingsOpen(true)}
+            title="Настройки YouTrack и модуля GreenData"
+            className="icon-btn"
+          >
+            <Settings className="w-3.5 h-3.5" />
+          </button>
           <button
             type="button"
             onClick={handleOpenSearchUrl}
@@ -497,6 +509,14 @@ export const YouTrackTool: React.FC<YouTrackToolProps> = ({
           )}
         </div>
       )}
+
+      <YouTrackSettingsModal
+        isOpen={isSettingsOpen}
+        onClose={() => setIsSettingsOpen(false)}
+        settings={settings}
+        onSave={saveSettings}
+        onReset={resetSettings}
+      />
     </div>
   );
 };

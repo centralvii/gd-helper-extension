@@ -642,6 +642,15 @@ npm run watch
 
 ## 12. История изменений (Changelog)
 
+### Версия 2.1.0 (30.11.2026)
+- **GD-Trace (раздел «Логи»), улучшения стабильности и тесты**:
+  - Added: новый раздел «Логи» (`GD-Trace`) в `TabBar` (`Alt + 4`) и `CommandPalette` для локального потокового анализа `.log`, `.txt` и `.zip` логов GreenData (`src/core/logs/*`, `src/utils/zipStream.ts`, `src/workers/logAnalyzer.worker.ts`, `src/components/logs/*`).
+  - Added: выявление первопричины транзакционных сбоев (`rollback-only` / `UnexpectedRollbackException`), корреляция по потоку/транзакции/SID, хронология выполнения, сопутствующие аномалии, просмотр исходного контекста и экспорт компактной выжимки для AI / Jira.
+  - Fixed: устранены прямоугольные артефакты за скруглёнными углами `.gd-group`/`.gd-card`/`.gd-menu` (`src/index.css`), убран сдвиг контента от шапки (`Header.tsx`), усилен парсер последнего номера `.guf` в `tabUtils.ts`.
+  - Added: `ErrorBoundary`, ленивая загрузка вкладок и модалок (`React.lazy`), очередь дубликатов Автосборщика, переход из `ValidationPanel` к редактированию файла, кнопка «Отменить» при удалении пункта реализации, индивидуальный `releasePackageUrl` + история пакетов и предпросмотр файлов в `TemplateEditor`.
+  - Added: настройки YouTrack и модуля GreenData (`YouTrackSettingsModal`, `useYouTrackSettings`).
+  - Added: `vitest` (`npm test`) и юнит-тесты для `src/core/*`, парсеров и `GD-Trace`.
+
 ### Версия 2.0.0 (17.10.2026)
 - **Редизайн «Aurora Glass»** (по макетам дизайн-холста Claude; весь функционал сохранён):
   - Changed: палитра — индиго-акцент `#4f5bd5` вместо зелёного (Tailwind `emerald-*`/`teal-*` → `accent-*`, токены `gd-green*` → `gd-accent*`), холодная нейтральная шкала `slate-*`, фон с авророй, стеклянные группы (радиус 20px), кнопки-капсулы.

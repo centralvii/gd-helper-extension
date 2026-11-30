@@ -29,6 +29,7 @@ interface FileTableProps {
     onDownloadFile?: (file: FileRow) => void;
     onClearFiles?: () => void;
     taskItems?: ImplementationChangeItem[];
+    releasePackageFileNames?: string[];
 }
 
 export const FileTable: React.FC<FileTableProps> = ({
@@ -41,8 +42,14 @@ export const FileTable: React.FC<FileTableProps> = ({
     onDownloadFile,
     onClearFiles,
     taskItems,
+    releasePackageFileNames,
 }) => {
     const [searchQuery, setSearchQuery] = useState('');
+
+    const normalizedReleaseNames = useMemo(() => {
+        if (!releasePackageFileNames || releasePackageFileNames.length === 0) return [];
+        return releasePackageFileNames.map((n) => n.toLowerCase().replace(/\.guf$/i, ''));
+    }, [releasePackageFileNames]);
 
     const taskCardIdsSet = useMemo(() => {
         const set = new Set<string>();
@@ -135,8 +142,13 @@ export const FileTable: React.FC<FileTableProps> = ({
 
                 <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
                     <SortableContext items={fileIds} strategy={verticalListSortingStrategy} disabled={isFiltered}>
-                        <div className="gd-group !overflow-visible [--gd-sep-inset:48px] gd-stagger">
-                            {filteredFiles.map((file) => (
+                        <div className="gd-group [--gd-sep-inset:48px] gd-stagger">
+                            {filteredFiles.map((file) => {
+                                const cleanLow = (file.cleanName || '').trim().toLowerCase();
+                                const isAlreadyInRelease =
+                                    cleanLow.length >= 4 &&
+                                    normalizedReleaseNames.some((rel) => rel.includes(cleanLow));
+                                return (
                                 <FileRowItem
                                     key={file.id}
                                     file={file}
@@ -146,8 +158,10 @@ export const FileTable: React.FC<FileTableProps> = ({
                                     onDelete={onDeleteFile}
                                     onDownload={onDownloadFile}
                                     isMatchedInTask={Boolean(file.cardId && taskCardIdsSet.has(file.cardId))}
+                                    isAlreadyInRelease={isAlreadyInRelease}
                                 />
-                            ))}
+                                );
+                            })}
                             {filteredFiles.length === 0 && (
                                 <div className="gd-row justify-center text-[13px] text-gd-muted">Ничего не найдено</div>
                             )}

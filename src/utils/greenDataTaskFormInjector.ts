@@ -105,8 +105,10 @@ export type GreenDataModuleStatus = 'selected' | 'already' | 'field_not_found' |
  * Затем в поле «Модуль» выбирается GREENDATA_DEFAULT_MODULE через его окно выбора.
  */
 export async function injectYouTrackIntoGreenDataTask(
-  issue: YouTrackIssue
+  issue: YouTrackIssue,
+  defaultModule: string = GREENDATA_DEFAULT_MODULE
 ): Promise<GreenDataTaskFillResult> {
+  const targetModule = defaultModule.trim() || GREENDATA_DEFAULT_MODULE;
   const tfsNumber = extractTfsNumberFromSummary(issue.summary);
   const ytGit = issue.id || '';
   const taskName = (issue.summary || '').trim();
@@ -124,7 +126,7 @@ export async function injectYouTrackIntoGreenDataTask(
 
     const results = await chrome.scripting.executeScript({
       target: { tabId: tab.id, allFrames: true },
-      args: [tfsNumber, ytGit, taskName, GREENDATA_DEFAULT_MODULE],
+      args: [tfsNumber, ytGit, taskName, targetModule],
       func: async (tfsVal: string, ytVal: string, nameVal: string, moduleName: string) => {
         const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
         const norm = (t: string | null | undefined) => (t || '').replace(/\s+/g, ' ').trim().toLowerCase();
@@ -380,10 +382,10 @@ export async function injectYouTrackIntoGreenDataTask(
 
     if (frame) {
       const moduleNote: Record<string, string> = {
-        selected: `модуль: ${GREENDATA_DEFAULT_MODULE}`,
+        selected: `модуль: ${targetModule}`,
         already: `модуль уже выбран`,
         field_not_found: 'поле «Модуль» не найдено',
-        option_not_found: `«${GREENDATA_DEFAULT_MODULE}» не найден в списке — выберите модуль вручную`,
+        option_not_found: `«${targetModule}» не найден в списке — выберите модуль вручную`,
       };
       const problems = [...(frame.missing ?? []), ...(frame.notTyped ?? [])];
       return {
