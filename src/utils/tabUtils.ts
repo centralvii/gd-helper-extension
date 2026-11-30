@@ -997,38 +997,70 @@ export function extractPackageFilesFromDom(): {
 
   const fileMap = new Map<string, { rawName: string; number: number; padded: string }>();
 
-  const processText = (rawText: string) => {
-    if (!rawText) return;
+  const processText = (rawText: string, allowSixDigitPrefixWithoutExt = false) => {
+    if (!rawText || rawText.length > 400) return;
     const cleaned = rawText.replace(/\s+/g, ' ').trim();
-    if (!/\.guf(?:\s|$)/i.test(cleaned)) return;
+    const hasGufExt = /\.guf\b/i.test(cleaned);
+    if (!hasGufExt && !(allowSixDigitPrefixWithoutExt && /^\d{6}[_\-]/.test(cleaned))) return;
 
-    // Match leading digits e.g. "000380_CHR_REC..." or "000380.guf"
-    const match = cleaned.match(/^(\d+)[_\-\s.]/);
-    if (match) {
-      const num = parseInt(match[1], 10);
+    // 1. Prefer full filename starting with digits (e.g. "000380_CHR_REC_...guf" or "000161_REC_FIN_...")
+    const directMatch = hasGufExt
+      ? cleaned.match(/^(\d+)[_\-\s.](.+\.guf)\b/i)
+      : cleaned.match(/^(\d{6})[_\-](.+)$/);
+    if (directMatch) {
+      const num = parseInt(directMatch[1], 10);
       if (!isNaN(num) && !fileMap.has(cleaned)) {
         fileMap.set(cleaned, {
           rawName: cleaned,
           number: num,
-          padded: match[1],
+          padded: directMatch[1],
         });
+      }
+      return;
+    }
+
+    if (!hasGufExt) return;
+
+    // 2. Fallback: extract "<digits>_...guf" embedded inside text (e.g. icon + filename)
+    const embeddedMatch = cleaned.match(/(?:^|\s)(\d{2,}[_\-\s.][^\n]*?\.guf)\b/i);
+    if (embeddedMatch) {
+      const fileName = embeddedMatch[1].trim();
+      const numMatch = fileName.match(/^(\d+)/);
+      if (numMatch) {
+        const num = parseInt(numMatch[1], 10);
+        if (!isNaN(num) && !fileMap.has(fileName)) {
+          fileMap.set(fileName, {
+            rawName: fileName,
+            number: num,
+            padded: numMatch[1],
+          });
+        }
       }
     }
   };
 
   cells.forEach((cell) => {
     const titleAttr = cell.getAttribute('title')?.trim();
-    if (titleAttr) processText(titleAttr);
+    if (titleAttr) processText(titleAttr, true);
+    const ariaAttr = cell.getAttribute('aria-label')?.trim();
+    if (ariaAttr) processText(ariaAttr, true);
     const text = cell.textContent?.trim();
-    if (text) processText(text);
+    if (text) processText(text, true);
   });
 
-  // Fallback: search all table rows and text containing .guf if no data-cell was populated
+  // Fallback: search all table rows, gridcells, links, and leaf text elements containing .guf
   if (fileMap.size === 0) {
-    const tableNodes = document.querySelectorAll('.e-row, tr, [role="row"], a[href*=".guf"], span');
+    const tableNodes = document.querySelectorAll(
+      '.e-row, tr, [role="row"], [role="gridcell"], td, a, span, div'
+    );
     tableNodes.forEach((node) => {
       const titleAttr = node.getAttribute('title')?.trim();
       if (titleAttr) processText(titleAttr);
+      const ariaAttr = node.getAttribute('aria-label')?.trim();
+      if (ariaAttr) processText(ariaAttr);
+      if ((node.tagName === 'DIV' || node.tagName === 'SPAN') && node.children.length > 2) {
+        return;
+      }
       const text = node.textContent?.trim();
       if (text) processText(text);
     });
@@ -1083,12 +1115,13 @@ export async function parseLastPackageFileNumberFromGreenData(
       let targetTabUrl: string | undefined;
       let isTemporaryTab = false;
 
-      // 1. Check if any tab is ALREADY open matching targetUrl or cardId
+      // 1. Check if any tab is ALREADY open matching targetUrl or cardId (prefer active tab)
       const targetCardId = cleanUrl ? extractCardIdFromUrl(cleanUrl) : null;
       const allTabs = await chrome.tabs.query({});
+      const sortedTabs = [...allTabs].sort((a, b) => Number(Boolean(b.active)) - Number(Boolean(a.active)));
 
       if (targetCardId) {
-        const matching = allTabs.find(
+        const matching = sortedTabs.find(
           (t) => t.url && (t.url.includes(`/card/${targetCardId}`) || t.url.includes(`#/card/${targetCardId}`))
         );
         if (matching && matching.id) {
@@ -1096,7 +1129,7 @@ export async function parseLastPackageFileNumberFromGreenData(
           targetTabUrl = matching.url;
         }
       } else if (cleanUrl) {
-        const matching = allTabs.find((t) => t.url && t.url.startsWith(cleanUrl));
+        const matching = sortedTabs.find((t) => t.url && t.url.startsWith(cleanUrl));
         if (matching && matching.id) {
           targetTabId = matching.id;
           targetTabUrl = matching.url;
@@ -1114,27 +1147,32 @@ export async function parseLastPackageFileNumberFromGreenData(
 
             // Wait until tab completes loading (or max 12s)
             await new Promise<void>((resolve) => {
-              const timeout = setTimeout(() => {
+              let settled = false;
+              const finish = () => {
+                if (settled) return;
+                settled = true;
+                clearTimeout(timeout);
                 try {
                   chrome.tabs.onUpdated.removeListener(listener);
                 } catch {
                   // ignore
                 }
                 resolve();
-              }, 12000);
+              };
+
+              const timeout = setTimeout(finish, 12000);
 
               const listener = (tabId: number, changeInfo: chrome.tabs.TabChangeInfo) => {
                 if (tabId === createdTab.id && changeInfo.status === 'complete') {
-                  clearTimeout(timeout);
-                  try {
-                    chrome.tabs.onUpdated.removeListener(listener);
-                  } catch {
-                    // ignore
-                  }
-                  resolve();
+                  finish();
                 }
               };
               chrome.tabs.onUpdated.addListener(listener);
+
+              // Check if already complete before listener attached
+              chrome.tabs.get(createdTab.id!).then((tabInfo) => {
+                if (tabInfo?.status === 'complete') finish();
+              }).catch(() => {});
             });
           }
         } catch (tabCreateErr) {
@@ -1143,7 +1181,7 @@ export async function parseLastPackageFileNumberFromGreenData(
       }
 
       // 3. If still no targetTabId and NO cleanUrl was provided: fallback to current active tab
-      if (!targetTabId) {
+      if (!targetTabId && !cleanUrl) {
         const tabs = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
         const activeTab = tabs[0] || (await chrome.tabs.query({ active: true, currentWindow: true }))[0];
         if (activeTab && activeTab.id) {
@@ -1155,38 +1193,42 @@ export async function parseLastPackageFileNumberFromGreenData(
       // 4. If we have a target tab: poll extractPackageFilesFromDom
       if (targetTabId) {
         try {
-          const maxAttempts = isTemporaryTab ? 16 : 8;
+          const maxAttempts = isTemporaryTab ? 25 : 10;
           const intervalMs = 600;
           let lastResult: ReturnType<typeof extractPackageFilesFromDom> | null = null;
+          let lastExecError = '';
 
           for (let attempt = 1; attempt <= maxAttempts; attempt++) {
             try {
               const results = await chrome.scripting.executeScript({
-                target: { tabId: targetTabId },
+                target: { tabId: targetTabId, allFrames: true },
                 func: extractPackageFilesFromDom,
               });
 
-              if (results && results[0] && results[0].result) {
-                const res = results[0].result as ReturnType<typeof extractPackageFilesFromDom>;
-                lastResult = res;
-                if (res.found && res.lastNumber !== undefined) {
-                  return {
-                    success: true,
-                    lastNumber: res.lastNumber,
-                    lastNumberPadded: res.lastNumberPadded,
-                    nextNumber: res.nextNumber,
-                    nextNumberPadded: res.nextNumberPadded,
-                    currentLastNumber: res.currentLastNumber,
-                    currentLastNumberPadded: res.currentLastNumberPadded,
-                    lastFileName: res.lastFileName,
-                    totalGufFiles: res.totalGufFiles,
-                    allFileNames: res.allFileNames,
-                    sourceUrl: targetTabUrl || cleanUrl,
-                  };
+              if (results && results.length > 0) {
+                for (const frameResult of results) {
+                  if (!frameResult?.result) continue;
+                  const res = frameResult.result as ReturnType<typeof extractPackageFilesFromDom>;
+                  lastResult = res;
+                  if (res.found && res.lastNumber !== undefined) {
+                    return {
+                      success: true,
+                      lastNumber: res.lastNumber,
+                      lastNumberPadded: res.lastNumberPadded,
+                      nextNumber: res.nextNumber,
+                      nextNumberPadded: res.nextNumberPadded,
+                      currentLastNumber: res.currentLastNumber,
+                      currentLastNumberPadded: res.currentLastNumberPadded,
+                      lastFileName: res.lastFileName,
+                      totalGufFiles: res.totalGufFiles,
+                      allFileNames: res.allFileNames,
+                      sourceUrl: targetTabUrl || cleanUrl,
+                    };
+                  }
                 }
               }
             } catch (execErr) {
-              // Tab might be navigating or initializing
+              lastExecError = execErr instanceof Error ? execErr.message : String(execErr);
             }
 
             // Wait before next attempt
@@ -1199,6 +1241,14 @@ export async function parseLastPackageFileNumberFromGreenData(
             return {
               success: false,
               error: lastResult.error || 'В таблице «Прикрепленные файлы» не найдены файлы .guf с номерами',
+              sourceUrl: targetTabUrl || cleanUrl,
+            };
+          }
+
+          if (lastExecError) {
+            return {
+              success: false,
+              error: `Не удалось прочитать вкладку (${targetTabUrl || cleanUrl}): ${lastExecError}`,
               sourceUrl: targetTabUrl || cleanUrl,
             };
           }
