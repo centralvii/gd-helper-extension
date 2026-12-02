@@ -12,6 +12,7 @@ import {
 import { generateAlgorithmId } from '../algorithmIdGenerator';
 import { normalizeIssueState, normalizeYouTrackQuery } from '../youtrackParser';
 import { extractTfsNumberFromSummary } from '../greenDataTaskFormInjector';
+import { formatStorageBytes } from '../storageInspector';
 
 describe('tabUtils URL helpers', () => {
   it('validates and extracts card IDs from GreenData URLs', () => {
@@ -117,5 +118,13 @@ describe('markdownFormatter & section detection', () => {
       DEFAULT_IMPLEMENTATION_SECTIONS
     );
     expect(algSec?.id).toBe('sec-algorithms');
+  });
+});
+
+describe('storageInspector helpers', () => {
+  it('formats storage sizes in Russian units', () => {
+    expect(formatStorageBytes(512)).toBe('512 Б');
+    expect(formatStorageBytes(2048)).toBe('2.0 КБ');
+    expect(formatStorageBytes(5 * 1024 * 1024)).toBe('5.0 МБ');
   });
 });

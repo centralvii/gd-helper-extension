@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Maximize2, Monitor, Moon, Search, Sun } from 'lucide-react';
+import { Database, Maximize2, Monitor, Moon, Search, Sun } from 'lucide-react';
 import { clsx } from 'clsx';
 import { MOD_KEY_LABEL } from '../../utils/shortcuts';
 import { ThemeMode } from '../../hooks/useTheme';
@@ -12,6 +12,9 @@ interface HeaderProps {
   /** Переключение темы оформления */
   themeMode?: ThemeMode;
   onCycleTheme?: () => void;
+  /** Открыть раздел «Память и кэш» */
+  onOpenStorage?: () => void;
+  hasStorageWarning?: boolean;
   /** Дополнительные круглые кнопки справа */
   actions?: React.ReactNode;
 }
@@ -29,6 +32,8 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenPalette,
   themeMode = 'light',
   onCycleTheme,
+  onOpenStorage,
+  hasStorageWarning = false,
   actions,
 }) => {
   const [isCollapsed, setIsCollapsed] = useState(false);
@@ -82,6 +87,23 @@ export const Header: React.FC<HeaderProps> = ({
           )}
         </div>
         {actions}
+        {onOpenStorage && (
+          <button
+            type="button"
+            onClick={onOpenStorage}
+            title="Память и кэш приложения"
+            aria-label="Память и кэш приложения"
+            className="icon-btn relative"
+          >
+            <Database className="h-[15px] w-[15px]" />
+            {hasStorageWarning && (
+              <span
+                aria-hidden="true"
+                className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-gd-warn"
+              />
+            )}
+          </button>
+        )}
         {onCycleTheme && (
           <button
             type="button"

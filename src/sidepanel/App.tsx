@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useState, useMemo, useCallback, useRef, useLayoutEffect, useEffect } from 'react';
-import { UploadCloud, Zap, Bookmark, FileEdit, Hash, Tag, Archive, ListChecks, SquareCheckBig, ScrollText, Plus, FileArchive, Download, AlertTriangle, Package, ListPlus, Trash2, Check, ArrowRight } from 'lucide-react';
+import { UploadCloud, Zap, Bookmark, FileEdit, Hash, Tag, Archive, ListChecks, SquareCheckBig, ScrollText, Database, Plus, FileArchive, Download, AlertTriangle, Package, ListPlus, Trash2, Check, ArrowRight } from 'lucide-react';
 import { useAppState, getFormattedArchiveName } from '../hooks/useAppState';
 import { useGlobalFileDrop } from '../hooks/useGlobalFileDrop';
 import { useAutoCollector } from '../hooks/useAutoCollector';
@@ -55,6 +55,9 @@ const FileEditModal = lazy(() =>
 );
 const DuplicateAutoCollectModal = lazy(() =>
     import('../components/template/DuplicateAutoCollectModal').then((m) => ({ default: m.DuplicateAutoCollectModal }))
+);
+const StorageManagerModal = lazy(() =>
+    import('../components/layout/StorageManagerModal').then((m) => ({ default: m.StorageManagerModal }))
 );
 
 const TabFallback: React.FC = () => (
@@ -317,7 +320,16 @@ export const App: React.FC = () => {
     const [isMassActionsOpen, setIsMassActionsOpen] = useState(false);
     const [isReadmeOpen, setIsReadmeOpen] = useState(false);
     const [isValidationOpen, setIsValidationOpen] = useState(false);
+    const [isStorageOpen, setIsStorageOpen] = useState(false);
     const [editingFile, setEditingFile] = useState<FileRow | null>(null);
+
+    const handleClearInactivePackages = useCallback(() => {
+        packages.forEach((p) => {
+            if (p.id !== activePackage.id) {
+                deletePackage(p.id);
+            }
+        });
+    }, [packages, activePackage.id, deletePackage]);
 
     // Global Drag and Drop (active only when in packer tool)
     const { isDraggingOver } = useGlobalFileDrop({
@@ -467,6 +479,7 @@ export const App: React.FC = () => {
             { id: 'go-yt', group: 'Перейти', title: 'YouTrack', icon: <SquareCheckBig />, shortcut: 'Alt 3', run: () => handleSelectTool('youtrack') },
             { id: 'go-logs', group: 'Перейти', title: 'Логи (GD-Trace)', subtitle: 'анализ логов GreenData', keywords: 'gd-trace ошибки логи', icon: <ScrollText />, shortcut: 'Alt 4', run: () => handleSelectTool('logs') },
             { id: 'go-extra', group: 'Перейти', title: 'Утилиты', subtitle: 'генератор ID алгоритмов', icon: <Zap />, shortcut: 'Alt 5', run: () => handleSelectTool('extra') },
+            { id: 'open-storage', group: 'Действия', title: 'Память и кэш…', subtitle: 'размер IndexedDB, RAM, очистка', keywords: 'кэш память storage indexeddb', icon: <Database />, run: () => setIsStorageOpen(true) },
             { id: 'add-guf', group: 'Действия', title: 'Добавить файлы .guf…', keywords: 'загрузить файл', icon: <Plus />, run: () => paletteGufInputRef.current?.click() },
             { id: 'load-zip', group: 'Действия', title: 'Загрузить ZIP-архив…', keywords: 'импорт архив', icon: <FileArchive />, run: () => paletteZipInputRef.current?.click() },
         ];
@@ -632,6 +645,8 @@ export const App: React.FC = () => {
                     subtitle={headerSubtitle}
                     themeMode={themeMode}
                     onCycleTheme={cycleTheme}
+                    onOpenStorage={() => setIsStorageOpen(true)}
+                    hasStorageWarning={packages.length > 5}
                     onOpenPalette={() => setIsPaletteOpen(true)}
                 />
                 <TabBar
@@ -934,6 +949,19 @@ export const App: React.FC = () => {
                         sourceUrl={duplicatePrompt.meta?.sourceUrl || duplicatePrompt.existingFile.sourceUrl || ''}
                         onReplace={handleReplaceDuplicate}
                         onAppend={handleAppendDuplicate}
+                    />
+                </Suspense>
+            )}
+
+            {isStorageOpen && (
+                <Suspense fallback={null}>
+                    <StorageManagerModal
+                        isOpen={isStorageOpen}
+                        onClose={() => setIsStorageOpen(false)}
+                        packages={packages}
+                        activePackageId={activePackage.id}
+                        onDeletePackage={deletePackage}
+                        onClearInactivePackages={handleClearInactivePackages}
                     />
                 </Suspense>
             )}
