@@ -54,6 +54,7 @@ import {
   formatTaskToMarkdown,
   DEFAULT_IMPLEMENTATION_SECTIONS,
   matchSectionForType,
+  resolveDetectedTypeName,
   formatTitleInQuotes,
   isSameUrl,
   extractCardIdFromUrl,
@@ -520,7 +521,7 @@ export const TaskEditor: React.FC<TaskEditorProps> = ({
       if (tabInfo) {
         let secId = sectionId;
 
-        // Auto-match against user's created sections
+        // Auto-match against user's created sections; if missing, auto-create section for the detected object type
         if (!secId) {
           const matched = matchSectionForType(
             {
@@ -535,6 +536,19 @@ export const TaskEditor: React.FC<TaskEditorProps> = ({
           );
           if (matched) {
             secId = matched.section.id;
+          } else {
+            const missingTypeName = resolveDetectedTypeName(tabInfo);
+            if (missingTypeName) {
+              const createdSec = onAddSection(task.id, missingTypeName);
+              if (createdSec && typeof createdSec === 'object' && 'id' in createdSec) {
+                secId = createdSec.id;
+                toast.show({
+                  icon: <Layers />,
+                  title: `Создан раздел «${createdSec.name}»`,
+                  detail: 'Автоматически по типу объекта со вкладки',
+                });
+              }
+            }
           }
         }
 

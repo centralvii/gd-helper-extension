@@ -7,6 +7,8 @@ import {
   formatChangeItemMarkdown,
   formatTaskToMarkdown,
   detectFileSection,
+  matchSectionForType,
+  resolveDetectedTypeName,
   DEFAULT_IMPLEMENTATION_SECTIONS,
 } from '../tabUtils';
 import { generateAlgorithmId } from '../algorithmIdGenerator';
@@ -118,6 +120,21 @@ describe('markdownFormatter & section detection', () => {
       DEFAULT_IMPLEMENTATION_SECTIONS
     );
     expect(algSec?.id).toBe('sec-algorithms');
+  });
+
+  it('extracts missing object type from visual-settings-control label and only matches when section exists', () => {
+    const detectedRawType = 'Форма по умолчанию для "Выражение"';
+    expect(resolveDetectedTypeName({ detectedRawType })).toBe('Выражение');
+    expect(
+      matchSectionForType({ detectedRawType }, DEFAULT_IMPLEMENTATION_SECTIONS)
+    ).toBeNull();
+
+    const withExpr = [
+      ...DEFAULT_IMPLEMENTATION_SECTIONS,
+      { id: 'sec-expr', name: 'Выражение', order: 4 },
+    ];
+    const matched = matchSectionForType({ detectedRawType }, withExpr);
+    expect(matched?.section.id).toBe('sec-expr');
   });
 });
 

@@ -442,6 +442,30 @@ export function detectGreenDataSection(
 }
 
 /**
+ * Extracts clean object type name from tabInfo (e.g. 'Форма по умолчанию для "Выражение"' -> 'Выражение').
+ */
+export function resolveDetectedTypeName(tabInfo: {
+  detectedRawType?: string;
+  detectedSectionName?: string;
+  title?: string;
+  cleanTitle?: string;
+}): string | null {
+  const raw = (tabInfo.detectedRawType || '').trim();
+  const quoted =
+    extractVisualQuotedTarget(raw) ||
+    extractVisualQuotedTarget(tabInfo.cleanTitle || tabInfo.title);
+  if (quoted) {
+    return quoted;
+  }
+  if (raw && !/^без названия$/i.test(raw)) {
+    return raw;
+  }
+  const sec = (tabInfo.detectedSectionName || '').trim();
+  if (sec) return sec;
+  return null;
+}
+
+/**
  * Intelligently scores and matches a detected GreenData type, tab info, or file name
  * against the user's actual created sections in the current task.
  */
@@ -463,11 +487,11 @@ export function matchSectionForType(
 
   // Priority Rule for Visuals / Forms:
   // "название визуала будет как Форма по умолчанию для 'Тип объекта'.
-  // Название в этом случае находится в ковычках, и по нему нужно тоже распределять, если его нет - то это визуал"
+  // Название в этом случае находится в ковычках, и по нему нужно тоже распределять"
   if (isVisualOrForm(candidateText) || isVisualOrForm(input.detectedRawType) || isVisualOrForm(input.title)) {
     const quotedTarget =
-      extractVisualQuotedTarget(input.title) ||
       extractVisualQuotedTarget(input.detectedRawType) ||
+      extractVisualQuotedTarget(input.title) ||
       extractVisualQuotedTarget(candidateText);
 
     if (quotedTarget) {
@@ -478,10 +502,14 @@ export function matchSectionForType(
           reason: `Название «${quotedTarget}» → раздел «${matchedSection.name}»`,
         };
       }
+      // If a concrete object type in quotes (e.g. "Выражение") has no matching section yet,
+      // return null unless the quoted target itself explicitly refers to visuals/forms.
+      if (!/форм|визуал|представлен|view|form|visual/i.test(quotedTarget)) {
+        return null;
+      }
     }
 
-    // "если его нет - то это визуал"
-    // If no matching section for quoted target was found, or no quotes present:
+    // No quoted target (or explicitly visual/form): map to Visuals section
     const visualsSection = sections.find(
       (s) =>
         s.id === 'sec-visuals' ||

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Plus, Link as LinkIcon, Sparkles, Check, ExternalLink, Layers, FolderPlus, ChevronDown, ChevronUp, AlertTriangle, Package, Hash } from 'lucide-react';
 import { Modal, Button, Input, Select, Textarea } from '../ui';
-import { getActiveTabInfo, matchSectionForType, formatTitleInQuotes, isSameUrl, isGreenDataUpdatePackage, parseLastPackageFileNumberFromGreenData } from '../../utils/tabUtils';
+import { getActiveTabInfo, matchSectionForType, resolveDetectedTypeName, formatTitleInQuotes, isSameUrl, isGreenDataUpdatePackage, parseLastPackageFileNumberFromGreenData } from '../../utils/tabUtils';
 import { ImplementationChangeItem, ImplementationSection } from '../../types';
 
 interface AddChangeItemModalProps {
@@ -170,19 +170,15 @@ export const AddChangeItemModal: React.FC<AddChangeItemModalProps> = ({
             rawType: tabInfo.detectedRawType || tabInfo.detectedSectionName,
             reason: matched.reason,
           });
-        } else if (tabInfo.detectedRawType) {
-          // If a type was found on the page but NO section matches it in current task
-          setUnmatchedDetectedType(tabInfo.detectedRawType);
-          setDetectedBadge({
-            sectionName: 'Раздел не создан',
-            rawType: tabInfo.detectedRawType,
-          });
-        } else if (tabInfo.detectedSectionName) {
-          setUnmatchedDetectedType(tabInfo.detectedSectionName);
-          setDetectedBadge({
-            sectionName: tabInfo.detectedSectionName,
-            rawType: tabInfo.detectedSectionName,
-          });
+        } else {
+          const missingType = resolveDetectedTypeName(tabInfo);
+          if (missingType) {
+            setUnmatchedDetectedType(missingType);
+            setDetectedBadge({
+              sectionName: 'Раздел не создан',
+              rawType: missingType,
+            });
+          }
         }
 
         setTabLoadedMessage(`Данные со вкладки: ${tabInfo.cleanTitle || tabInfo.title}`);
