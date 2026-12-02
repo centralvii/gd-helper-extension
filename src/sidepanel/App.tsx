@@ -570,7 +570,7 @@ export const App: React.FC = () => {
     return (
         <ToastContext.Provider value={toastApi}>
         <div
-            className="flex flex-col relative min-h-full pb-[var(--tabbar-h)]"
+            className="flex flex-col relative min-h-full"
         >
             {/* Global Drag Overlay */}
             {isDraggingOver && (
@@ -689,7 +689,7 @@ export const App: React.FC = () => {
             />
 
             {/* Main Content Area */}
-            <main className="mx-auto w-full max-w-2xl flex-1 px-4 pt-3 space-y-3 pb-6">
+            <main className="mx-auto w-full max-w-2xl flex-1 px-4 pt-3 space-y-3 pb-3">
                 {/* Extra Tools View */}
                 {visitedTools.has('extra') && (
                     <div className={activeTool === 'extra' ? 'space-y-3 animate-screen-in' : 'hidden'}>
