@@ -90,7 +90,7 @@ export async function checkGreenDataTaskModalActive(): Promise<boolean> {
 }
 
 /** Модуль, который выбирается в форме задачи GreenData при переносе из YouTrack */
-export const GREENDATA_DEFAULT_MODULE = 'Финансовый модуль';
+export const GREENDATA_DEFAULT_MODULE = 'Финансовый конвейер';
 
 export type GreenDataModuleStatus = 'selected' | 'already' | 'field_not_found' | 'option_not_found';
 
@@ -178,6 +178,7 @@ export async function injectYouTrackIntoGreenDataTask(
 
         /** Посимвольный «ручной» ввод значения в поле */
         const typeInto = async (el: Field, value: string) => {
+          if (el.value === value) return true;
           focusField(el);
           // Очистка текущего значения как пользователем: выделить всё → удалить
           if (el.value) {
@@ -301,33 +302,58 @@ export async function injectYouTrackIntoGreenDataTask(
             moduleStatus = 'already';
           } else {
             const before = new Set(Array.from(document.querySelectorAll('body *')));
-            const isOption = (el: Element) =>
+            const isExactOption = (el: Element) =>
               (el.textContent || '').length < 120 &&
               norm(el.textContent) === target &&
               !moduleWrapper.contains(el) &&
               isVisible(el);
+            const isPartialOption = (el: Element) =>
+              (el.textContent || '').length < 120 &&
+              norm(el.textContent).includes(target) &&
+              !moduleWrapper.contains(el) &&
+              isVisible(el);
             const findOption = () => {
-              // Самый глубокий видимый элемент с точным текстом модуля вне самого поля;
-              // приоритет — элементам, появившимся после открытия окна выбора
-              const candidates = Array.from(
+              // 1. Приоритет: список портала GreenData (.dropdown-selection ul.flat-dropdown-list > li)
+              const portalItems = Array.from(
+                document.querySelectorAll('.dropdown-selection ul.flat-dropdown-list > li')
+              ).filter((li) => !before.has(li) && isVisible(li));
+              const exactPortal = portalItems.find(
+                (li) => norm(li.getAttribute('title') || li.textContent) === target
+              );
+              if (exactPortal) return exactPortal;
+              const partialPortal = portalItems.find((li) =>
+                norm(li.getAttribute('title') || li.textContent).includes(target)
+              );
+              if (partialPortal) return partialPortal;
+
+              // 2. Фоллбэк: самый глубокий видимый элемент с точным (или частичным) текстом модуля вне самого поля
+              const allNodes = Array.from(
                 document.querySelectorAll('td, li, [role=option], [role=row], [role=gridcell], div, span, a, label')
-              ).filter(isOption);
-              const deepest = candidates.filter((c) => !candidates.some((o) => o !== c && c.contains(o)));
-              return deepest.find((c) => !visibleBefore.has(c)) || null;
+              );
+              const exactCandidates = allNodes.filter(isExactOption);
+              const deepestExact = exactCandidates.filter((c) => !exactCandidates.some((o) => o !== c && c.contains(o)));
+              const foundExact = deepestExact.find((c) => !visibleBefore.has(c));
+              if (foundExact) return foundExact;
+
+              const partialCandidates = allNodes.filter(isPartialOption);
+              const deepestPartial = partialCandidates.filter((c) => !partialCandidates.some((o) => o !== c && c.contains(o)));
+              return deepestPartial.find((c) => !visibleBefore.has(c)) || null;
             };
             // Совпадения, видимые ещё до открытия окна (например, в таблице на фоне), не выбираем
             const visibleBefore = new Set<Element>();
             Array.from(
               document.querySelectorAll('td, li, [role=option], [role=row], [role=gridcell], div, span, a, label')
             )
-              .filter(isOption)
+              .filter(isPartialOption)
               .forEach((el) => visibleBefore.add(el));
 
-            // Открыть окно выбора: кнопка/иконка поля, иначе клик по самому полю
+            // Открыть окно выбора: строго кнопка выбора (button.choose-element-icon / "Выбрать элемент"),
+            // а не кнопка "Дополнительные действия" (⋮)
             const trigger =
+              moduleWrapper.querySelector('button.choose-element-icon, button[title="Выбрать элемент"]') ||
               Array.from(moduleWrapper.querySelectorAll('button, [role=button], .btn, [class*="icon"], [class*="select"]'))
-                .filter(isVisible)
-                .pop() ||
+                .filter((b) => isVisible(b) && !/дополнительные действия/i.test(b.getAttribute('title') || ''))
+                .shift() ||
               moduleWrapper.querySelector('input:not([type=hidden])') ||
               moduleWrapper;
             const moduleInput = moduleWrapper.querySelector<HTMLInputElement>('input:not([type=hidden])');
@@ -336,12 +362,14 @@ export async function injectYouTrackIntoGreenDataTask(
 
             let option = await waitFor(findOption, 2500);
 
-            // Не нашли — пробуем поиск: в появившемся окне или в самом поле (если оно редактируемое)
+            // Не нашли — пробуем поиск: в .dropdown-search input.input-search или в самом поле
             if (!option) {
               const searchInput =
+                document.querySelector<HTMLInputElement>('.dropdown-selection .dropdown-search input.input-search') ||
                 Array.from(document.querySelectorAll<HTMLInputElement>('input[type=text], input:not([type]), input[type=search]'))
                   .filter((i) => !before.has(i) && isVisible(i) && !i.readOnly)
-                  .pop() || (moduleInput && !moduleInput.readOnly ? moduleInput : null);
+                  .pop() ||
+                (moduleInput && !moduleInput.readOnly ? moduleInput : null);
               if (searchInput) {
                 await typeInto(searchInput, moduleName.split(' ')[0]);
                 option = await waitFor(findOption, 2500);
@@ -349,7 +377,7 @@ export async function injectYouTrackIntoGreenDataTask(
             }
 
             if (option) {
-              const row = option.closest('tr, li, [role=option], [role=row]') || option;
+              const row = option.closest('li, tr, [role=option], [role=row]') || option;
               clickLikeUser(row);
               row.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true, view: window }));
               await sleep(250);
@@ -368,7 +396,8 @@ export async function injectYouTrackIntoGreenDataTask(
               moduleStatus = 'selected';
             } else {
               moduleStatus = 'option_not_found';
-              // Закрыть открытое окно выбора, чтобы не мешать
+              // Повторный клик по триггеру закрывает портал GreenData (Escape не закрывает его)
+              clickLikeUser(trigger);
               document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
             }
           }

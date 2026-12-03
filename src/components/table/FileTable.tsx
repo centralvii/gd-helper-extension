@@ -91,6 +91,44 @@ export const FileTable: React.FC<FileTableProps> = ({
         return releasePackageFileNames.map((n) => n.toLowerCase().replace(/\.guf$/i, ''));
     }, [releasePackageFileNames]);
 
+    const releaseNumberMap = useMemo(() => {
+        const map = new Map<number, string>();
+        if (!releasePackageFileNames) return map;
+        for (const rawName of releasePackageFileNames) {
+            const match = rawName.trim().match(/^(\d{2,6})[_\-\s.]/);
+            if (match) {
+                const num = parseInt(match[1], 10);
+                if (!Number.isNaN(num) && !map.has(num)) {
+                    map.set(num, rawName);
+                }
+            }
+        }
+        return map;
+    }, [releasePackageFileNames]);
+
+    const releaseStats = useMemo(() => {
+        if (!releasePackageFileNames || releasePackageFileNames.length === 0) return null;
+        let inRelease = 0;
+        let conflicts = 0;
+        for (const f of files) {
+            const cleanLow = (f.cleanName || '').trim().toLowerCase();
+            if (cleanLow.length >= 4 && normalizedReleaseNames.some((rel) => rel.includes(cleanLow))) {
+                inRelease++;
+            }
+            const outMatch = (f.newName || '').trim().match(/^(\d{2,6})[_\-\s.]/);
+            const outNum = outMatch ? parseInt(outMatch[1], 10) : f.order;
+            if (releaseNumberMap.has(outNum)) {
+                conflicts++;
+            }
+        }
+        return {
+            totalInRelease: releasePackageFileNames.length,
+            inRelease,
+            newCount: Math.max(0, files.length - inRelease),
+            conflicts,
+        };
+    }, [files, releasePackageFileNames, normalizedReleaseNames, releaseNumberMap]);
+
     const taskCardIdsSet = useMemo(() => {
         const set = new Set<string>();
         if (taskItems) {
@@ -174,6 +212,30 @@ export const FileTable: React.FC<FileTableProps> = ({
                     )}
                 </div>
 
+                {releaseStats && (
+                    <div className="mb-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl bg-gd-recessed/80 border border-gd-border px-3 py-1.5 text-[11px] text-gd-muted">
+                        <span>
+                            В релизе: <strong className="text-slate-800">{releaseStats.totalInRelease}</strong>
+                        </span>
+                        <span>·</span>
+                        <span>
+                            Новых: <strong className="text-gd-success">{releaseStats.newCount}</strong>
+                        </span>
+                        <span>·</span>
+                        <span>
+                            Совпадений: <strong className="text-accent-700">{releaseStats.inRelease}</strong>
+                        </span>
+                        {releaseStats.conflicts > 0 && (
+                            <>
+                                <span>·</span>
+                                <span className="font-semibold text-[#c92a2a]">
+                                    Конфликтов №: {releaseStats.conflicts}
+                                </span>
+                            </>
+                        )}
+                    </div>
+                )}
+
                 {isFiltered && (
                     <p className="px-3.5 pb-1.5 text-[11.5px] text-gd-muted animate-fade-in">
                         Перетаскивание отключено во время поиска.
@@ -194,6 +256,9 @@ export const FileTable: React.FC<FileTableProps> = ({
                                         ((activeTabCardId && fileCardId && activeTabCardId === fileCardId) ||
                                             (file.sourceUrl && isSameUrl(file.sourceUrl, activeTabUrl))),
                                 );
+                                const outMatch = (file.newName || '').trim().match(/^(\d{2,6})[_\-\s.]/);
+                                const outNum = outMatch ? parseInt(outMatch[1], 10) : file.order;
+                                const releaseConflictName = releaseNumberMap.get(outNum);
                                 return (
                                 <FileRowItem
                                     key={file.id}
@@ -205,6 +270,7 @@ export const FileTable: React.FC<FileTableProps> = ({
                                     onDownload={onDownloadFile}
                                     isMatchedInTask={Boolean(file.cardId && taskCardIdsSet.has(file.cardId))}
                                     isAlreadyInRelease={isAlreadyInRelease}
+                                    releaseConflictName={releaseConflictName}
                                     isCurrentTabOpen={isCurrentTabOpen}
                                 />
                                 );

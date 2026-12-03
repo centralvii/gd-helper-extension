@@ -87,7 +87,7 @@ export const YouTrackSettingsModal: React.FC<YouTrackSettingsModalProps> = ({
           label="Модуль GreenData по умолчанию"
           value={defaultModule}
           onChange={(e) => setDefaultModule(e.target.value)}
-          placeholder="Финансовый модуль"
+          placeholder="Финансовый конвейер"
           helperText="Подставляется в поле «Модуль» при переносе задачи в форму GreenData"
         />
       </form>

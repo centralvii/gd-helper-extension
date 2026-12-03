@@ -397,7 +397,8 @@ export function detectGreenDataSection(
   url: string,
   domTypeHint?: string
 ): { sectionName: string; rawType?: string } | null {
-  const combined = `${domTypeHint || ''} ${title} ${url}`.toLowerCase();
+  const urlWithoutQuery = url.split('?')[0];
+  const combined = `${domTypeHint || ''} ${title} ${urlWithoutQuery}`.toLowerCase();
 
   // 1. Check if this is a visual / default form with a quoted entity
   // e.g. 'Форма по умолчанию для "Тип объекта"' -> target is 'Тип объекта'
@@ -647,11 +648,99 @@ export async function getActiveTabInfo(): Promise<TabInfo | null> {
           try {
             const results = await chrome.scripting.executeScript({
               target: { tabId: activeTab.id },
-              func: () => {
+              func: async () => {
                 let typeHint = '';
+                let backendTypeName = '';
                 let titleHint = '';
                 let breadcrumbHint = '';
                 let activeTabHint = '';
+
+                // 0. Backend API lookup for exact object type name (cached on window)
+                try {
+                  const hashOrHref = `${window.location.hash || ''} ${window.location.href || ''}`;
+                  const typeId = hashOrHref.match(/\/type\/(\d+)/i)?.[1];
+                  const cardId = hashOrHref.match(/\/card\/(\d+)/i)?.[1];
+                  const w = window as unknown as { __gdObjTypeCache?: Record<string, string> };
+                  if (!w.__gdObjTypeCache) w.__gdObjTypeCache = {};
+
+                  if (typeId && w.__gdObjTypeCache[typeId]) {
+                    backendTypeName = w.__gdObjTypeCache[typeId];
+                  } else if (typeId) {
+                    const controller = new AbortController();
+                    const timer = setTimeout(() => controller.abort(), 1500);
+                    try {
+                      const res = await fetch('/api/sys/objTypes/list', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ ids: [Number(typeId)] }),
+                        credentials: 'include',
+                        signal: controller.signal,
+                      });
+                      if (res.ok) {
+                        const json = await res.json();
+                        const entry = json?.[typeId] || json?.[Number(typeId)] || json?.data?.[typeId];
+                        const resolved = entry?.localeNames?.ru || entry?.name;
+                        if (typeof resolved === 'string' && resolved.trim()) {
+                          backendTypeName = resolved.trim();
+                          w.__gdObjTypeCache[typeId] = backendTypeName;
+                        }
+                      }
+                    } finally {
+                      clearTimeout(timer);
+                    }
+                  }
+
+                  if (!backendTypeName && cardId) {
+                    const controller = new AbortController();
+                    const timer = setTimeout(() => controller.abort(), 1500);
+                    try {
+                      const res = await fetch(`/api/sys/dynamicObjects/${cardId}/visuals/active`, {
+                        credentials: 'include',
+                        signal: controller.signal,
+                      });
+                      if (res.ok) {
+                        const json = await res.json();
+                        const ownerType = json?.ownerType || json?.data?.ownerType;
+                        const resolved = ownerType?.localeNames?.ru || ownerType?.name;
+                        if (typeof resolved === 'string' && resolved.trim()) {
+                          backendTypeName = resolved.trim();
+                          if (ownerType?.id) {
+                            w.__gdObjTypeCache[String(ownerType.id)] = backendTypeName;
+                          }
+                        }
+                      }
+                    } finally {
+                      clearTimeout(timer);
+                    }
+                  }
+
+                  if (!backendTypeName && cardId) {
+                    const controller = new AbortController();
+                    const timer = setTimeout(() => controller.abort(), 1500);
+                    try {
+                      const res = await fetch(`/api/sys/dynamicObjects/${cardId}`, {
+                        credentials: 'include',
+                        signal: controller.signal,
+                      });
+                      if (res.ok) {
+                        const json = await res.json();
+                        const typeValues = json?.values?.TYPE_ID?.value?.[0]?.values;
+                        const resolved = typeValues?.NAME?.locales?.ru || typeValues?.NAME?.value;
+                        if (typeof resolved === 'string' && resolved.trim()) {
+                          backendTypeName = resolved.trim();
+                          const resolvedId = typeValues?.ID?.value;
+                          if (resolvedId) {
+                            w.__gdObjTypeCache[String(resolvedId)] = backendTypeName;
+                          }
+                        }
+                      }
+                    } finally {
+                      clearTimeout(timer);
+                    }
+                  }
+                } catch {
+                  // fallback to DOM inspection below
+                }
 
                 // 1. Direct inspection of GreenData visualSettingsControl / visual-settings-control
                 const vsElements = document.querySelectorAll(
@@ -770,10 +859,26 @@ export async function getActiveTabInfo(): Promise<TabInfo | null> {
                   }
                 }
 
-                // 6. Header / title element in page (Priority: GreenData .page-name-wrapper .page-h)
-                const pageNameElem = document.querySelector(
-                  '.page-name-wrapper .page-h, [class*="page-name-wrapper"] [class*="page-h"], .page-name-wrapper [title], .page-name-wrapper span, .page-name-wrapper, .page-h, [class*="page-h"]'
+                // 6. Header / title element in page (Priority: bold .base-theme-input, then .page-name-wrapper .page-h)
+                const boldInputs = Array.from(
+                  document.querySelectorAll<HTMLInputElement>(
+                    '.control .full-width-tooltip input.base-theme-input, .full-width-tooltip input.base-theme-input'
+                  )
                 );
+                for (const input of boldInputs) {
+                  const w = input.style?.fontWeight?.toLowerCase() || '';
+                  if (w === 'bold' || w === '700' || Number(w) >= 600 || input.getAttribute('style')?.toLowerCase().includes('font-weight: bold')) {
+                    const v = (input.value || input.getAttribute('value') || '').trim();
+                    if (v) {
+                      titleHint = v;
+                      break;
+                    }
+                  }
+                }
+
+                const pageNameElem = !titleHint ? document.querySelector(
+                  '.page-name-wrapper .page-h, [class*="page-name-wrapper"] [class*="page-h"], .page-name-wrapper [title], .page-name-wrapper span, .page-name-wrapper, .page-h, [class*="page-h"]'
+                ) : null;
                 if (pageNameElem) {
                   const titleAttr = pageNameElem.getAttribute('title')?.trim();
                   if (titleAttr) {
@@ -806,7 +911,7 @@ export async function getActiveTabInfo(): Promise<TabInfo | null> {
                 }
 
                 return {
-                  typeHint: typeHint || null,
+                  typeHint: backendTypeName || typeHint || null,
                   titleHint: titleHint || null,
                   breadcrumbHint: breadcrumbHint || null,
                   activeTabHint: activeTabHint || null,

@@ -21,6 +21,7 @@ interface FileRowItemProps {
     isDuplicate: boolean;
     isMatchedInTask?: boolean;
     isAlreadyInRelease?: boolean;
+    releaseConflictName?: string;
     isCurrentTabOpen?: boolean;
     onEdit: (file: FileRow) => void;
     onDelete: (id: string) => void;
@@ -33,6 +34,7 @@ export const FileRowItem: React.FC<FileRowItemProps> = React.memo(({
     isDuplicate,
     isMatchedInTask,
     isAlreadyInRelease,
+    releaseConflictName,
     isCurrentTabOpen,
     onEdit,
     onDelete,
@@ -171,6 +173,14 @@ export const FileRowItem: React.FC<FileRowItemProps> = React.memo(({
                 >
                     <LinkIcon className="h-3.5 w-3.5" />
                 </a>
+            )}
+            {releaseConflictName && (
+                <span
+                    title={`Номер уже занят в релизном пакете: ${releaseConflictName}`}
+                    className="px-1.5 py-0.5 rounded bg-[#c92a2a]/10 text-[#c92a2a] text-[10px] font-semibold flex-shrink-0"
+                >
+                    Конфликт №
+                </span>
             )}
             {isAlreadyInRelease && (
                 <span

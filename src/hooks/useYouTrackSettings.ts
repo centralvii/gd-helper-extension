@@ -15,9 +15,14 @@ function loadYouTrackSettings(): YouTrackSettings {
     const raw = localStorage.getItem(STORAGE_KEY_YOUTRACK_SETTINGS);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<YouTrackSettings>;
+      const rawModule = parsed.defaultModule?.trim();
+      const migratedModule =
+        !rawModule || rawModule === 'Финансовый модуль'
+          ? DEFAULT_YOUTRACK_SETTINGS.defaultModule
+          : rawModule;
       return {
         youtrackUrl: parsed.youtrackUrl?.trim() || DEFAULT_YOUTRACK_SETTINGS.youtrackUrl,
-        defaultModule: parsed.defaultModule?.trim() || DEFAULT_YOUTRACK_SETTINGS.defaultModule,
+        defaultModule: migratedModule,
       };
     }
   } catch {

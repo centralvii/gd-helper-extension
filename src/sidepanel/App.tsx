@@ -20,7 +20,15 @@ import { AutoCollectModeBar } from '../components/template/AutoCollectModeBar';
 import { FileUploader } from '../components/upload/FileUploader';
 import { TemplateEditor } from '../components/template/TemplateEditor';
 import { FileTable } from '../components/table/FileTable';
-import { isSameUrl, extractCardIdFromUrl, isGreenDataUpdatePackage } from '../utils/tabUtils';
+import {
+    isSameUrl,
+    extractCardIdFromUrl,
+    isGreenDataUpdatePackage,
+    getActiveTabInfo,
+    matchSectionForType,
+    resolveDetectedTypeName,
+    trimGreenDataUrl,
+} from '../utils/tabUtils';
 import { loadYouTrackCache } from '../utils/youtrackParser';
 import { useTheme } from '../hooks/useTheme';
 import { AutoCollectedMeta } from '../hooks/useAutoCollector';
@@ -226,13 +234,63 @@ export const App: React.FC = () => {
         return found?.linkUrl;
     }, [activePackage.releasePackageUrl, activePackageTask]);
 
-    const autoMarkTaskItemCollected = useCallback((sourceUrl?: string) => {
-        if (!sourceUrl || !activePackageTask) return;
-        const cardId = extractCardIdFromUrl(sourceUrl);
-        if (cardId) {
-            implTasks.markItemCollectedByCardId(activePackageTask.id, cardId);
-        }
-    }, [activePackageTask, implTasks]);
+    const autoMarkTaskItemCollected = useCallback(
+        async (sourceUrl?: string, fallbackName?: string) => {
+            if (!sourceUrl) return;
+            const targetTask = activePackageTask || implTasks.activeTask;
+            if (!targetTask) return;
+
+            const cardId = extractCardIdFromUrl(sourceUrl);
+            const alreadyInTask = targetTask.items.some((item) => {
+                if (cardId && extractCardIdFromUrl(item.linkUrl) === cardId) return true;
+                return Boolean(item.linkUrl && isSameUrl(item.linkUrl, sourceUrl));
+            });
+
+            if (alreadyInTask) {
+                if (cardId) {
+                    implTasks.markItemCollectedByCardId(targetTask.id, cardId);
+                }
+                return;
+            }
+
+            // Skip auto-adding update package items into implementation sections
+            if (isGreenDataUpdatePackage(fallbackName || '', sourceUrl)) {
+                return;
+            }
+
+            try {
+                const tabInfo = await getActiveTabInfo();
+                const description = (fallbackName || tabInfo?.title || '').trim();
+                if (!description) return;
+
+                const sections = targetTask.sections ?? [];
+                const matched = tabInfo ? matchSectionForType(tabInfo, sections) : null;
+                let sectionId: string | undefined = matched?.section.id;
+                if (!sectionId && tabInfo) {
+                    const missingType = resolveDetectedTypeName(tabInfo);
+                    if (missingType) {
+                        const created = implTasks.addSection(targetTask.id, missingType);
+                        if (created) sectionId = created.id;
+                    }
+                }
+                if (!sectionId) {
+                    sectionId = sections[0]?.id;
+                }
+
+                implTasks.addChangeItem(targetTask.id, {
+                    sectionId,
+                    description,
+                    linkTitle: tabInfo?.title || description,
+                    linkUrl: trimGreenDataUrl(sourceUrl),
+                    isCollected: true,
+                    collectedAt: Date.now(),
+                });
+            } catch (err) {
+                console.warn('[AutoSyncTask] Failed to auto-add item to task:', err);
+            }
+        },
+        [activePackageTask, implTasks]
+    );
 
     // Duplicate auto-collect resolution queue
     const [duplicateQueue, setDuplicateQueue] = useState<Array<{
@@ -283,7 +341,7 @@ export const App: React.FC = () => {
             );
 
             if (meta?.sourceUrl) {
-                autoMarkTaskItemCollected(meta.sourceUrl);
+                void autoMarkTaskItemCollected(meta.sourceUrl, meta.cleanName || meta.pageName || file.name.replace(/\.guf$/i, ''));
             }
         },
     });

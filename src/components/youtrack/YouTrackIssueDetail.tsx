@@ -275,7 +275,7 @@ export const YouTrackIssueDetail: React.FC<YouTrackIssueDetailProps> = ({
           </div>
         </div>
         <p className="px-3.5 pt-1.5 text-[11.5px] text-gd-muted">
-          Модуль выбирается автоматически: «Финансовый модуль». GUF и Направление заполните вручную.
+          Модуль выбирается автоматически: «Финансовый конвейер». GUF и Направление заполните вручную.
         </p>
       </div>
 

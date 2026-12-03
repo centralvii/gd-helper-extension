@@ -7,6 +7,7 @@ import {
   formatChangeItemMarkdown,
   formatTaskToMarkdown,
   detectFileSection,
+  detectGreenDataSection,
   matchSectionForType,
   resolveDetectedTypeName,
   DEFAULT_IMPLEMENTATION_SECTIONS,
@@ -135,6 +136,20 @@ describe('markdownFormatter & section detection', () => {
     ];
     const matched = matchSectionForType({ detectedRawType }, withExpr);
     expect(matched?.section.id).toBe('sec-expr');
+  });
+
+  it('does not misclassify card URLs with ?visualId=... as Визуалы', () => {
+    const url = 'https://expo.greendatasoft.ru/#/card/9888117?visualId=7346546&_k=3rhw70';
+    const detected = detectGreenDataSection('Задача № CHR (000041 - 000045)', url, 'РЭЦ. Описание состава обновлений');
+    expect(detected).toBeNull();
+
+    const tabInfo = {
+      title: 'Задача № CHR (000041 - 000045)',
+      detectedRawType: 'РЭЦ. Описание состава обновлений',
+      detectedSectionName: undefined,
+    };
+    expect(matchSectionForType(tabInfo, DEFAULT_IMPLEMENTATION_SECTIONS)).toBeNull();
+    expect(resolveDetectedTypeName(tabInfo)).toBe('РЭЦ. Описание состава обновлений');
   });
 });
 

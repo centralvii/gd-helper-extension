@@ -52,9 +52,15 @@ export const LogsTool: React.FC = () => {
     const detected = await detectGreenDataErrorOnActiveTab();
     if (detected.found && detected.errorText) {
       setShortLog(detected.errorText);
-      setDetectHint(`Ошибка перенесена со вкладки (${detected.detectedAt})`);
+      const sourceLabel =
+        detected.source === 'api-failures'
+          ? 'Сбои объекта (API)'
+          : detected.source === 'toast'
+          ? 'Уведомление об ошибке'
+          : 'Окно ошибки';
+      setDetectHint(`${sourceLabel} перенесено со вкладки (${detected.detectedAt})`);
     } else {
-      setDetectHint('Открытое окно ошибки GreenData на активной вкладке не найдено');
+      setDetectHint('Ошибки или сбои GreenData на активной вкладке не найдены');
     }
     setTimeout(() => setDetectHint(null), 5000);
   };
