@@ -630,6 +630,56 @@
         background-color: var(--gd-recessed);
     }
 
+    .gd-sticky-header {
+        position: sticky;
+        top: 0;
+        z-index: 40;
+        background: transparent;
+    }
+
+    .gd-sticky-header--scrolled::before {
+        content: "";
+        position: absolute;
+        inset: 0 0 -18px 0;
+        z-index: -1;
+        pointer-events: none;
+        background: linear-gradient(
+            180deg,
+            rgba(238, 241, 246, 0.82) 0%,
+            rgba(238, 241, 246, 0.56) 65%,
+            rgba(238, 241, 246, 0) 100%
+        );
+        -webkit-backdrop-filter: blur(22px) saturate(190%);
+        backdrop-filter: blur(22px) saturate(190%);
+        -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 66%, transparent 100%);
+        mask-image: linear-gradient(to bottom, #000 0%, #000 66%, transparent 100%);
+    }
+
+    html[data-theme="dark"] .gd-sticky-header--scrolled::before {
+        background: linear-gradient(
+            180deg,
+            rgba(11, 14, 20, 0.82) 0%,
+            rgba(11, 14, 20, 0.56) 65%,
+            rgba(11, 14, 20, 0) 100%
+        );
+    }
+
+    .gd-tabbar-glass {
+        background: rgba(255, 255, 255, 0.72);
+        -webkit-backdrop-filter: blur(18px) saturate(180%);
+        backdrop-filter: blur(18px) saturate(180%);
+        box-shadow:
+            inset 0 1px 0 rgba(255, 255, 255, 0.85),
+            0 2px 10px -4px rgba(15, 23, 42, 0.08);
+    }
+
+    html[data-theme="dark"] .gd-tabbar-glass {
+        background: rgba(18, 23, 34, 0.68);
+        box-shadow:
+            inset 0 1px 0 rgba(255, 255, 255, 0.08),
+            0 2px 12px -4px rgba(0, 0, 0, 0.35);
+    }
+
     .zap-pulse {
         animation: zapPulse 1.3s ease-in-out infinite;
         transform-origin: center;

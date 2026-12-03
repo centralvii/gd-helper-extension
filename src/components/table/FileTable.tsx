@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
     DndContext,
     closestCenter,
@@ -15,7 +15,7 @@ import {
 } from '@dnd-kit/sortable';
 import { Search } from 'lucide-react';
 import { FileRow, ValidationSummary, ImplementationChangeItem } from '../../types';
-import { extractCardIdFromUrl } from '../../utils/tabUtils';
+import { extractCardIdFromUrl, isSameUrl } from '../../utils/tabUtils';
 import { FileRowItem } from './FileRowItem';
 import { FileUploader } from '../upload/FileUploader';
 
@@ -45,6 +45,46 @@ export const FileTable: React.FC<FileTableProps> = ({
     releasePackageFileNames,
 }) => {
     const [searchQuery, setSearchQuery] = useState('');
+    const [activeTabUrl, setActiveTabUrl] = useState<string>('');
+
+    useEffect(() => {
+        if (typeof chrome === 'undefined' || !chrome.tabs?.query) return;
+
+        let isMounted = true;
+        const syncActiveTabUrl = () => {
+            try {
+                chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+                    if (!isMounted || chrome.runtime?.lastError) return;
+                    const url = tabs?.[0]?.url || '';
+                    setActiveTabUrl((prev) => (prev === url ? prev : url));
+                });
+            } catch {
+                // ignore when tabs API is unavailable
+            }
+        };
+
+        syncActiveTabUrl();
+
+        const handleActivated = () => syncActiveTabUrl();
+        const handleUpdated = (_tabId: number, changeInfo: chrome.tabs.TabChangeInfo, tab: chrome.tabs.Tab) => {
+            if (tab.active && (changeInfo.url || changeInfo.status === 'complete')) {
+                syncActiveTabUrl();
+            }
+        };
+
+        chrome.tabs.onActivated?.addListener(handleActivated);
+        chrome.tabs.onUpdated?.addListener(handleUpdated);
+        window.addEventListener('focus', syncActiveTabUrl);
+
+        return () => {
+            isMounted = false;
+            chrome.tabs.onActivated?.removeListener(handleActivated);
+            chrome.tabs.onUpdated?.removeListener(handleUpdated);
+            window.removeEventListener('focus', syncActiveTabUrl);
+        };
+    }, []);
+
+    const activeTabCardId = useMemo(() => extractCardIdFromUrl(activeTabUrl), [activeTabUrl]);
 
     const normalizedReleaseNames = useMemo(() => {
         if (!releasePackageFileNames || releasePackageFileNames.length === 0) return [];
@@ -148,6 +188,12 @@ export const FileTable: React.FC<FileTableProps> = ({
                                 const isAlreadyInRelease =
                                     cleanLow.length >= 4 &&
                                     normalizedReleaseNames.some((rel) => rel.includes(cleanLow));
+                                const fileCardId = file.cardId || extractCardIdFromUrl(file.sourceUrl);
+                                const isCurrentTabOpen = Boolean(
+                                    activeTabUrl &&
+                                        ((activeTabCardId && fileCardId && activeTabCardId === fileCardId) ||
+                                            (file.sourceUrl && isSameUrl(file.sourceUrl, activeTabUrl))),
+                                );
                                 return (
                                 <FileRowItem
                                     key={file.id}
@@ -159,6 +205,7 @@ export const FileTable: React.FC<FileTableProps> = ({
                                     onDownload={onDownloadFile}
                                     isMatchedInTask={Boolean(file.cardId && taskCardIdsSet.has(file.cardId))}
                                     isAlreadyInRelease={isAlreadyInRelease}
+                                    isCurrentTabOpen={isCurrentTabOpen}
                                 />
                                 );
                             })}

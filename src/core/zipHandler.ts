@@ -135,9 +135,9 @@ export async function generateZip(
 ): Promise<Blob> {
   const zip = new JSZip();
 
-  // Add each file under its newName
+  // Add each file under the template-formatted output name
   for (const row of files) {
-    const finalName = row.newName || applyTemplate(template, row, globalVariables);
+    const finalName = applyTemplate(template, row, globalVariables) || row.newName || row.originalName;
     zip.file(finalName, row.file);
   }
 

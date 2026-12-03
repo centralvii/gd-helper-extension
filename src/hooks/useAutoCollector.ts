@@ -183,13 +183,7 @@ export function useAutoCollector({ onFileCollected }: UseAutoCollectorProps) {
       if (isUpdatePage) {
         // Special requirement: always name "Пакет обновления" when downloaded from update creation page
         const cleanTargetName = 'Пакет обновления';
-        let prefix = '';
-        if (parsedOriginal.detectedDate && parsedOriginal.detectedTime) {
-          prefix = `${parsedOriginal.detectedDate} ${parsedOriginal.detectedTime} `;
-        } else if (parsedOriginal.detectedDate) {
-          prefix = `${parsedOriginal.detectedDate} `;
-        }
-        const finalFileName = `${prefix}${cleanTargetName}.guf`;
+        const finalFileName = `${cleanTargetName}.guf`;
 
         const file = new File([blob], finalFileName, {
           type: blob.type || 'application/octet-stream',
@@ -257,17 +251,8 @@ export function useAutoCollector({ onFileCollected }: UseAutoCollectorProps) {
       // Режим: с названием со страницы GreenData (алгоритм, форма, объект)
       const cleanTargetName = pageName ? sanitizeCleanName(pageName) : '';
 
-      // Construct file name preserving date prefix if it existed in original download
-      let finalFileName = filename;
-      if (cleanTargetName) {
-        let prefix = '';
-        if (parsedOriginal.detectedDate && parsedOriginal.detectedTime) {
-          prefix = `${parsedOriginal.detectedDate} ${parsedOriginal.detectedTime} `;
-        } else if (parsedOriginal.detectedDate) {
-          prefix = `${parsedOriginal.detectedDate} `;
-        }
-        finalFileName = `${prefix}${cleanTargetName}.guf`;
-      }
+      // Always keep the clean object name without date/time prefix
+      const finalFileName = cleanTargetName ? `${cleanTargetName}.guf` : filename;
 
       const file = new File([blob], finalFileName, {
         type: blob.type || 'application/octet-stream',

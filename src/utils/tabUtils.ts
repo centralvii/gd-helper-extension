@@ -888,9 +888,14 @@ export function isUpdateCreationPage(text?: string | null): boolean {
  * Target markup: <div class="flex-auto page-name-wrapper"><span class="page-h ... title="...">...</span></div>
  */
 export function extractGreenDataPageNameFromDom(): string | null {
+  const stripVersionDateSuffix = (str: string): string =>
+    str.replace(/\s*\(Версия\s*№?\s*\d+\s+от\s+\d{4}[-.]\d{2}[-.]\d{2}\)\s*$/i, '').trim();
+
   const checkUpdateCreation = (str: string | null | undefined): string | null => {
     if (!str) return null;
-    const low = str.toLowerCase();
+    const cleaned = stripVersionDateSuffix(str);
+    if (!cleaned) return null;
+    const low = cleaned.toLowerCase();
     if (
       low.includes('создание обновлен') ||
       low.includes('создание пакета обновлен') ||
@@ -900,8 +905,28 @@ export function extractGreenDataPageNameFromDom(): string | null {
     ) {
       return 'Пакет обновления';
     }
-    return str;
+    return cleaned;
   };
+
+  // 0. Primary object title input in GreenData card:
+  // <div class="control"><span class="... full-width-tooltip"><input class="... base-theme-input" value="..." style="... font-weight: bold;">
+  const titleInputs = Array.from(
+    document.querySelectorAll<HTMLInputElement>(
+      '.control .full-width-tooltip input.base-theme-input, .full-width-tooltip input.base-theme-input'
+    )
+  );
+  for (const input of titleInputs) {
+    const inlineWeight = input.style?.fontWeight?.toLowerCase() || '';
+    const isBold =
+      inlineWeight === 'bold' ||
+      inlineWeight === '700' ||
+      Number(inlineWeight) >= 600 ||
+      input.getAttribute('style')?.toLowerCase().includes('font-weight: bold');
+    if (isBold) {
+      const val = (input.value || input.getAttribute('value') || '').trim();
+      if (val) return checkUpdateCreation(val);
+    }
+  }
 
   // 1. Primary: .page-name-wrapper .page-h
   const selectors = [

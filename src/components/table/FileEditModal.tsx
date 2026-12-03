@@ -1,11 +1,14 @@
-import React, { useState, useEffect } from 'react';
-import { Check, Calendar, Clock, FileCode } from 'lucide-react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { Check, Calendar, Clock, FileCode, ArrowRight } from 'lucide-react';
 import { Modal, Button, Input, Textarea } from '../ui';
 import { FileRow, VariableDefinition } from '../../types';
+import { applyTemplate } from '../../core/templateEngine';
 
 interface FileEditModalProps {
   file: FileRow | null;
   variables: VariableDefinition[];
+  template?: string;
+  globalVariables?: Record<string, string>;
   isOpen: boolean;
   onClose: () => void;
   onSave: (id: string, cleanName: string, description: string, variables: Record<string, string>) => void;
@@ -14,6 +17,8 @@ interface FileEditModalProps {
 export const FileEditModal: React.FC<FileEditModalProps> = ({
   file,
   variables,
+  template,
+  globalVariables,
   isOpen,
   onClose,
   onSave,
@@ -29,6 +34,16 @@ export const FileEditModal: React.FC<FileEditModalProps> = ({
       setCustomVars(file.variables || {});
     }
   }, [file]);
+
+  const outputPreview = useMemo(() => {
+    if (!file) return '';
+    if (!template) return file.newName || file.originalName;
+    return applyTemplate(
+      template,
+      { ...file, cleanName, variables: customVars },
+      globalVariables || {}
+    );
+  }, [file, template, cleanName, customVars, globalVariables]);
 
   if (!file) return null;
 
@@ -62,11 +77,18 @@ export const FileEditModal: React.FC<FileEditModalProps> = ({
       <div className="space-y-4">
         {/* Original File Info */}
         <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5 text-[11px] shadow-2xs">
-          <div className="flex items-center gap-1.5 text-slate-600">
-            <FileCode className="w-3.5 h-3.5 text-accent-600" />
-            <span className="font-semibold text-slate-800">Исходный файл:</span>
-            <span className="font-mono text-slate-900 font-bold truncate">{file.originalName}</span>
+          <div className="flex items-center gap-1.5 text-slate-600 min-w-0">
+            <FileCode className="w-3.5 h-3.5 text-accent-600 flex-shrink-0" />
+            <span className="font-semibold text-slate-800 flex-shrink-0">Исходный файл:</span>
+            <span className="font-mono text-slate-900 font-bold truncate" title={file.originalName}>{file.originalName}</span>
           </div>
+          {outputPreview && (
+            <div className="flex items-center gap-1.5 text-slate-600 min-w-0">
+              <ArrowRight className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
+              <span className="font-semibold text-slate-800 flex-shrink-0">На выходе:</span>
+              <span className="font-mono text-emerald-700 font-semibold truncate" title={outputPreview}>{outputPreview}</span>
+            </div>
+          )}
           <div className="flex items-center gap-4 text-slate-500">
             {file.detectedDate && (
               <span className="flex items-center gap-1">

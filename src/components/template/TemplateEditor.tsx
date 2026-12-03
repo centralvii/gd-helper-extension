@@ -60,6 +60,7 @@ export const TemplateEditor: React.FC<TemplateEditorProps> = ({
   template,
   primaryTemplate,
   startNumber,
+  firstFile,
   initialPackageUrl,
   releasePackageUrl,
   onSetReleasePackageUrl,
@@ -246,6 +247,19 @@ export const TemplateEditor: React.FC<TemplateEditorProps> = ({
             <RotateCcw className="h-3.5 w-3.5" />
           </button>
         </div>
+
+        {/* Живой предпросмотр имени на выходе */}
+        {firstFile && (
+          <div className="flex items-center gap-1.5 rounded-lg bg-slate-50/80 border border-gd-border/60 px-2.5 py-1.5 text-[11px] font-mono min-w-0">
+            <span className="flex-shrink-0 font-sans font-medium text-gd-muted">На выходе:</span>
+            <span
+              className="truncate text-slate-800 font-medium"
+              title={firstFile.newName || firstFile.originalName}
+            >
+              {firstFile.newName || firstFile.originalName}
+            </span>
+          </div>
+        )}
 
         {/* Компактные параметры: начальный номер + чипы */}
         <div className="flex flex-wrap items-center gap-1.5">

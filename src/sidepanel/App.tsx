@@ -464,6 +464,17 @@ export const App: React.FC = () => {
         }
     }, [activeTool, activePackage.name, activePackageTask, implTasks.activeTask]);
 
+    const [isHeaderScrolled, setIsHeaderScrolled] = useState(false);
+
+    useEffect(() => {
+        const scroller = document.getElementById('root');
+        if (!scroller) return;
+        const onScroll = () => setIsHeaderScrolled(scroller.scrollTop > 4);
+        onScroll();
+        scroller.addEventListener('scroll', onScroll, { passive: true });
+        return () => scroller.removeEventListener('scroll', onScroll);
+    }, []);
+
     // ── Командная палитра (Ctrl/⌘ + K) ──
     const [isPaletteOpen, setIsPaletteOpen] = useState(false);
     const togglePalette = useCallback(() => setIsPaletteOpen((v) => !v), []);
@@ -639,7 +650,7 @@ export const App: React.FC = () => {
             </div>
 
             {/* Unified Sticky Header + Top Tab Rail */}
-            <div className="sticky top-0 z-40 bg-gd-bg/95">
+            <div className={isHeaderScrolled ? 'gd-sticky-header gd-sticky-header--scrolled' : 'gd-sticky-header'}>
                 <Header
                     title={TOOL_TITLES[activeTool]}
                     subtitle={headerSubtitle}
@@ -931,6 +942,8 @@ export const App: React.FC = () => {
                     <FileEditModal
                         file={editingFile}
                         variables={variables}
+                        template={template}
+                        globalVariables={variableValues}
                         isOpen={Boolean(editingFile)}
                         onClose={() => setEditingFile(null)}
                         onSave={handleSaveFileEdit}

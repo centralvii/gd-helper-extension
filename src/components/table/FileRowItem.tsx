@@ -21,6 +21,7 @@ interface FileRowItemProps {
     isDuplicate: boolean;
     isMatchedInTask?: boolean;
     isAlreadyInRelease?: boolean;
+    isCurrentTabOpen?: boolean;
     onEdit: (file: FileRow) => void;
     onDelete: (id: string) => void;
     onDownload?: (file: FileRow) => void;
@@ -32,6 +33,7 @@ export const FileRowItem: React.FC<FileRowItemProps> = React.memo(({
     isDuplicate,
     isMatchedInTask,
     isAlreadyInRelease,
+    isCurrentTabOpen,
     onEdit,
     onDelete,
     onDownload,
@@ -93,9 +95,11 @@ export const FileRowItem: React.FC<FileRowItemProps> = React.memo(({
             className={`gd-row group !min-h-[40px] !py-1.5 !gap-2 transition-[background-color,box-shadow,border-radius] duration-200 ${
                 isDragging
                     ? 'bg-white shadow-xl rounded-2xl scale-[1.02] relative'
-                    : issue
-                      ? 'bg-[#f59e3b]/[0.07]'
-                      : 'hover:bg-white/50'
+                    : isCurrentTabOpen
+                      ? `${issue ? 'bg-[#f59e3b]/[0.09]' : 'bg-gd-accent-light'} shadow-[inset_3px_0_0_var(--gd-accent)]`
+                      : issue
+                        ? 'bg-[#f59e3b]/[0.07]'
+                        : 'hover:bg-white/50'
             }`}
         >
             {/* Номер; при наведении — ручка перетаскивания */}
@@ -122,17 +126,30 @@ export const FileRowItem: React.FC<FileRowItemProps> = React.memo(({
                 onKeyDown={(e) => {
                     if (e.key === 'Enter') onEdit(file);
                 }}
-                title={`${file.newName || file.originalName}\nИсходное: ${file.originalName}\nНажмите, чтобы изменить`}
+                title={`Исходное: ${file.originalName}\nНа выходе: ${file.newName || file.originalName}\nНажмите, чтобы изменить`}
                 className="min-w-0 flex-1 cursor-pointer !scale-100"
             >
                 <div className="flex min-w-0 items-center gap-1.5">
+                    {isCurrentTabOpen && (
+                        <span
+                            className="h-1.5 w-1.5 flex-shrink-0 rounded-full bg-gd-accent"
+                            title="Страница этого файла сейчас открыта в активной вкладке"
+                            aria-label="Открыта в активной вкладке"
+                        />
+                    )}
                     <span className="min-w-0 truncate font-mono text-[12px] font-medium tracking-[-0.02em] text-slate-900">
-                        {file.newName || file.originalName}
+                        {file.originalName}
                     </span>
                     {file.description && (
                         <FileText className="h-3 w-3 flex-shrink-0 text-accent-600" aria-label="Есть описание для README" />
                     )}
                 </div>
+                {file.newName && file.newName !== file.originalName && (
+                    <div className="mt-0.5 flex min-w-0 items-center gap-1 text-[10.5px] font-mono text-gd-muted">
+                        <span className="flex-shrink-0 text-gd-faint" aria-hidden="true">→</span>
+                        <span className="truncate">{file.newName}</span>
+                    </div>
+                )}
                 {issue && (
                     <div className="mt-0.5 flex items-center gap-1 text-[11px] font-medium text-[#a4500f]">
                         <AlertTriangle className="h-3 w-3" />

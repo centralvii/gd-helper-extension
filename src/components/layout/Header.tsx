@@ -64,7 +64,7 @@ export const Header: React.FC<HeaderProps> = ({
   };
 
   return (
-    <header className="mx-auto w-full max-w-2xl px-4 pt-2.5 pb-1">
+    <header className="mx-auto w-full max-w-2xl px-3 sm:px-4 pt-2.5 pb-1">
       <div className="flex items-center gap-2">
         <div className="flex min-w-0 flex-1 flex-col">
           <h1
@@ -121,10 +121,10 @@ export const Header: React.FC<HeaderProps> = ({
             onClick={onOpenPalette}
             title={`Командная палитра (${MOD_KEY_LABEL} + K)`}
             aria-label="Командная палитра"
-            className="icon-btn !w-auto gap-1.5 px-2.5"
+            className="icon-btn min-[430px]:!w-auto min-[430px]:gap-1.5 min-[430px]:px-2.5"
           >
             <Search className="h-[15px] w-[15px]" />
-            <span className="font-mono text-[10.5px] text-gd-muted">{MOD_KEY_LABEL} K</span>
+            <span className="hidden min-[430px]:inline font-mono text-[10.5px] text-gd-muted">{MOD_KEY_LABEL} K</span>
           </button>
         )}
         <button
